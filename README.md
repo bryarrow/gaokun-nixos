@@ -40,7 +40,8 @@
 
 ### 注意事项
 
-- `linux-firmware-gaokun3` 使用 `unfreeRedistributable` 许可，需要在用户侧明确允许：
+- `linux-firmware-gaokun3` 的厂商文件尚未确认再分发许可，因此使用通用 `unfree` 分类，
+  需要在用户侧明确允许：
 ```nix
 nixpkgs.config.allowUnfreePredicate = pkg:
   builtins.elem (lib.getName pkg) [ "linux-firmware-gaokun3" ];

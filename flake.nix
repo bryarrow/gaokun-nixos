@@ -19,6 +19,7 @@
       forBuiltSystems = f: lib.genAttrs builtSystems (system: f system);
       forDevSystems = f: lib.genAttrs devSystems (system: f system);
 
+      # UUP中的厂商固件尚未确认公开再分发许可，只允许用户显式启用。
       allowUnfree =
         pkg:
         builtins.elem (lib.getName pkg) [
