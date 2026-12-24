@@ -44,6 +44,8 @@
 
           linux-firmware-gaokun3 = pkgs.callPackage ./pkgs/linux-firmware-gaokun3 { };
 
+          audioreach-topology-gaokun3 = pkgs.callPackage ./pkgs/audioreach-topology-gaokun3 { };
+
           alsa-ucm-conf-gaokun3 = pkgs.callPackage ./pkgs/alsa-ucm-conf-gaokun3 { };
 
           patch-nvm-bdaddr = pkgs.callPackage ./pkgs/patch-nvm-bdaddr { };

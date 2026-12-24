@@ -35,6 +35,7 @@ let
   expectedPackageNames = [
     "linux-gaokun3"
     "linux-firmware-gaokun3"
+    "audioreach-topology-gaokun3"
     "alsa-ucm-conf-gaokun3"
     "patch-nvm-bdaddr"
     "touchscreen-tuner"
@@ -48,6 +49,7 @@ let
   expectedOverlayNames = [
     "linuxPackages_gaokun3"
     "linux-firmware-gaokun3"
+    "audioreach-topology-gaokun3"
     "alsa-ucm-conf-gaokun3"
     "patch-nvm-bdaddr"
     "touchscreen-tuner"
@@ -143,10 +145,12 @@ let
         kernel package: ${el2Config.config.boot.kernelPackages.kernel.name}
       '';
 
-    documentationLinksCheck = 
-      pkgs.runCommand "documentation-links-check" { 
+  documentationLinksCheck =
+    pkgs.runCommand "documentation-links-check"
+      {
         nativeBuildInputs = [ pkgs.lychee ];
-      } ''
+      }
+      ''
         set -euo pipefail
 
         lychee --offline --include-fragments --no-progress ${lib.escapeShellArg (toString self.outPath)}

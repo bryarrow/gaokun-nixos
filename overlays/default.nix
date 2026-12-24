@@ -8,6 +8,8 @@ prev.lib.optionalAttrs (system == "aarch64-linux") {
 
   linux-firmware-gaokun3 = self.packages.${system}.linux-firmware-gaokun3;
 
+  audioreach-topology-gaokun3 = self.packages.${system}.audioreach-topology-gaokun3;
+
   alsa-ucm-conf-gaokun3 = self.packages.${system}.alsa-ucm-conf-gaokun3;
 
   patch-nvm-bdaddr = self.packages.${system}.patch-nvm-bdaddr;
