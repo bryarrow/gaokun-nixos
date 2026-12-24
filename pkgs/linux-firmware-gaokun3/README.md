@@ -4,43 +4,76 @@
 数据。可由linux-firmware单独提供的音频拓扑由
 [`audioreach-topology-gaokun3`](../audioreach-topology-gaokun3/README.md)提供。
 
-## 来源与许可
+## 来源与获取方式
 
-固件文件取自
-[bryarrow/linux-gaokun-buildbot](https://github.com/bryarrow/linux-gaokun-buildbot)
-提交 `fd67d3549510ae90869cdd1e552bb41d0fb09da3` 的 `firmware/` 目录。该提交由
-`default.nix` 中的 `fetchFromGitHub` 固定，完整源码树哈希为
-`sha256-GlvEG5n48xjocNQ6XxYSuelZx6NbsKfX5G4B0gsZQfU=`。参考仓库在
-`pkgs/firmware-gaokun3/default.nix` 中将该集合声明为
-`unfreeRedistributable`，本包沿用该许可分类。
+文件来自Windows Update中的Huawei设备驱动更新：
 
-这些文件是设备厂商编译生成的MBN和JSON数据，没有可从上游源码构建对应文件的构建
-入口，因此由本包固定来源提交后只安装明确列出的文件。通用WCN6855、QCA蓝牙和
-Adreno固件仍由nixpkgs的`linux-firmware`提供。
+```text
+设备产品GUID: {e1b94e53-0f20-5d01-abfc-cfb348544a31}
+UpdateID:      a606d559-eafb-4787-96f4-66dc75891849
+Revision:      1
+版本:          200.0.10.0
+```
 
-包版本为 `0.1.0-fd67d35`。当前来源版本的逐文件 SHA-256 如下：
+微软FE3返回的是约10分钟有效的签名下载URL，因此包不固定这些URL。
+`fetch-uup.py`使用固定更新身份向Windows Update换取新地址，只请求以下4个CAB，
+并在写入Nix输出前验证微软文件摘要和固定SHA-256。
 
-| 文件（相对于 `firmware/`） | SHA-256 |
+| CAB | SHA-256 | 提取的文件 |
+| --- | --- | --- |
+| `qcsubsys_ext_adsp8280.cab` | `6c5fa374afe3753b45b126e04d3078760251d5036900fe9c90bee47c272fcb07` | `adspr.jsn`、`adspua.jsn`、`battmgr.jsn`、`qcadsp8280.mbn` |
+| `qcsubsys_ext_cdsp8280.cab` | `5bae66febba91f116cfbf2a304ec1c6b78e824bb2d0a864059bb7cb05ce685b3` | `cdspr.jsn`、`qccdsp8280.mbn` |
+| `qcsubsys_ext_scss8280.cab` | `41291d2875f1dd6b2100fc513af02e6dfe1a0f79997102134ae9570eb845dfe8` | `qcslpi8280.mbn` |
+| `qcdx8280.cab` | `d762d48d369e8fb56cf9c2cf37e99d01cb0eef2190eaf355145bc078099a478f` | `qcdxkmsuc8280.mbn`、`qcvss8280.mbn` |
+
+4个规范化CAB组成固定输出派生的递归哈希：
+
+```text
+sha256-OfX5cYUZg1fGcNPKqmLUJLJxGmi74H8mQJUorBFR72Y=
+```
+
+下载脚本只使用Python标准库，不再携带UUPMediaCreator或.NET运行时。FE3使用微软专用
+ECC更新根证书，脚本内固定了从Microsoft PKI仓库取得的公开根证书；根证书SHA-256为
+`CACA93B9D23D2B6FA76E8B8471931E0DF3EC6F63AF3CDB8936C41954A1872326`。
+SOAP请求结构移植自UUPMediaCreator，其MIT许可文本保存在
+`LICENSE.uup-media-creator`。
+
+## 安装的文件
+
+普通安装阶段完全离线。它从已锁定CAB中只解出以下9个文件，安装到
+`$out/lib/firmware/qcom/sc8280xp/HUAWEI/gaokun3/`：
+
+| 文件 | SHA-256 |
 | --- | --- |
-| `qcom/sc8280xp/HUAWEI/gaokun3/adspr.jsn` | `549bb9c8e32dc6253d0d0ddde2ce5c26f75f8333d3e55861f297e169a9f3e5c0` |
-| `qcom/sc8280xp/HUAWEI/gaokun3/adspua.jsn` | `982a99853495e34726b8e44697fdfad303334de0a67cbf6cde306c8f1731000b` |
-| `qcom/sc8280xp/HUAWEI/gaokun3/battmgr.jsn` | `be8c6fba330908e4683fb6282761cb08485a302d6a66e09721e102e342f27236` |
-| `qcom/sc8280xp/HUAWEI/gaokun3/cdspr.jsn` | `6d01cd7dce745204d5de20efe57e2511149ca2a5b48ee562fbedefda573ca465` |
-| `qcom/sc8280xp/HUAWEI/gaokun3/qcadsp8280.mbn` | `ab9c3d4e3b84813ffdc14540fc8d955e84bca6dcb3e6f2c3d175c471d2b2710a` |
-| `qcom/sc8280xp/HUAWEI/gaokun3/qccdsp8280.mbn` | `5934adcf21028401756f373fb2fc4b74bc56973f3f700c8a68952ef95897cac8` |
-| `qcom/sc8280xp/HUAWEI/gaokun3/qcdxkmsuc8280.mbn` | `9e6ba820906079f6b77653ff0f90e9db52980fe3b51ab16d0575a3612d2a78d1` |
-| `qcom/sc8280xp/HUAWEI/gaokun3/qcslpi8280.mbn` | `9c1ce6f51fc51b624906966b2ca3865f51b8922df07c22262f831aa923c51cad` |
-| `qcom/sc8280xp/HUAWEI/gaokun3/qcvss8280.mbn` | `06f9ff1fb6f547055bf25b5591feb62b024dff7c9022ac4cd1c628e57f6dbd3f` |
+| `adspr.jsn` | `e9ba7199626b0c03f2ec02822d744f678ad567fe0625a28fe5f5908b7281e9db` |
+| `adspua.jsn` | `d65dc1aedce2c1131da8ffaed7dcffc05cc9c58da491e0c39acb2ac5b3f4bc1d` |
+| `battmgr.jsn` | `b8aad1d149128f414eb1fd6fcbb6e0a5b7dabcd2cba001599e1ce9a0e2e291a4` |
+| `cdspr.jsn` | `7e46c515ab1bb012768be6e961eca69b1c8aad9af1cbac886b3b5ae8d4228f64` |
+| `qcadsp8280.mbn` | `36cd002e786011bb8b2bc22e7b030bd1af98c1d32f55856aeba70c6ac48714c0` |
+| `qccdsp8280.mbn` | `5934adcf21028401756f373fb2fc4b74bc56973f3f700c8a68952ef95897cac8` |
+| `qcdxkmsuc8280.mbn` | `87ffe7e65f4ebeb39bf8372962cc6283e649cc2fcddc10b962a32c661ed3cff5` |
+| `qcslpi8280.mbn` | `9c1ce6f51fc51b624906966b2ca3865f51b8922df07c22262f831aa923c51cad` |
+| `qcvss8280.mbn` | `77de47f764419559c762763c0c53a772541694c95ef337a6f23e15be94d6c5e2` |
 
-## 输出与验证
+安装检查还会断言音频拓扑和兼容链接不在这个输出中，许可边界不会重新混合。
 
-包只把固定源码树中的4个JSON和5个MBN安装到 `$out/lib/firmware/`，供
-`hardware.firmware` 合并。构建时还会断言拓扑及其别名不在这个输出中，防止许可边界
-重新混在一起：
+UUP包没有附带新的再分发许可，CAB中也没有独立许可文本。本包继续使用
+`unfreeRedistributable`分类，但这不能替代权利人的实际授权。是否允许公开上传构建输出
+到二进制缓存，仍须单独确认。
+
+## 验证与更新
 
 ```sh
 nix build .#linux-firmware-gaokun3
 ```
 
-更新固件时，将 `default.nix` 中的 `rev`、`hash`、包版本和本文记录的逐文件SHA-256
-同步更新。不要修改取回后的二进制内容。
+当固定输出不在本地store或缓存中时，构建会连接Windows Update换取短期URL。微软返回
+相同CAB时递归哈希匹配；内容、文件集合或版本变化时构建失败。
+
+更新时按以下顺序操作：
+
+1. 确认新版本的设备GUID、UpdateID、修订号和4个目标CAB的摘要映射。
+2. 更新`fetch-uup.py`中的身份、版本、目标CAB及固定SHA-256。
+3. 先运行脚本取得新CAB，核对其中9个固件的内容和硬件兼容性。
+4. 计算CAB目录的递归哈希，更新`default.nix`中的`outputHash`。
+5. 同步修改本文的版本、CAB表和文件SHA-256。

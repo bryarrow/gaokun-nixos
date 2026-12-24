@@ -1,17 +1,35 @@
 {
-  fetchFromGitHub,
+  cacert,
   lib,
+  libarchive,
+  python3,
+  runCommandWith,
   stdenvNoCC,
 }:
 let
-  # 只取固定提交中的机型专用固件；通用 WCN6855、蓝牙和 GPU 固件由
-  # nixpkgs 的 linux-firmware 提供。
-  src = fetchFromGitHub {
-    owner = "bryarrow";
-    repo = "linux-gaokun-buildbot";
-    rev = "fd67d3549510ae90869cdd1e552bb41d0fb09da3";
-    hash = "sha256-GlvEG5n48xjocNQ6XxYSuelZx6NbsKfX5G4B0gsZQfU=";
-  };
+  version = "200.0.10.0";
+
+  # 在固定输出派生中向Windows Update换取短期URL，只保留4个CAB。最终递归
+  # 哈希锁定CAB名称和内容，避免直接固定会过期的微软签名URL。
+  uupSources =
+    runCommandWith
+      {
+        name = "linux-firmware-gaokun3-uup-${version}";
+        stdenv = stdenvNoCC;
+        derivationArgs = {
+          nativeBuildInputs = [
+            cacert
+            python3
+          ];
+
+          outputHash = "sha256-OfX5cYUZg1fGcNPKqmLUJLJxGmi74H8mQJUorBFR72Y=";
+          outputHashMode = "recursive";
+        };
+      }
+      ''
+        export SSL_CERT_FILE=${cacert}/etc/ssl/certs/ca-bundle.crt
+        python3 ${./fetch-uup.py} "$out"
+      '';
 
   firmwareRoot = "qcom/sc8280xp/HUAWEI/gaokun3";
   topologyAlias = "qcom/sc8280xp/SC8280XP-HUAWEI-GAOKUN3-tplg.bin";
@@ -29,18 +47,32 @@ let
 in
 stdenvNoCC.mkDerivation {
   pname = "linux-firmware-gaokun3";
-  version = "0.1.0-fd67d35";
-  inherit src;
+  inherit version;
 
+  src = uupSources;
+
+  nativeBuildInputs = [ libarchive ];
+
+  dontUnpack = true;
   dontBuild = true;
 
   installPhase = ''
     runHook preInstall
 
-    mkdir -p "$out/lib/firmware/${firmwareRoot}"
+    work="$TMPDIR/extract"
+    mkdir -p "$work" "$out/lib/firmware/${firmwareRoot}"
+
+    bsdtar -xf "$src/qcsubsys_ext_adsp8280.cab" -C "$work" \
+      adspr.jsn adspua.jsn battmgr.jsn qcadsp8280.mbn
+    bsdtar -xf "$src/qcsubsys_ext_cdsp8280.cab" -C "$work" \
+      cdspr.jsn qccdsp8280.mbn
+    bsdtar -xf "$src/qcsubsys_ext_scss8280.cab" -C "$work" \
+      qcslpi8280.mbn
+    bsdtar -xf "$src/qcdx8280.cab" -C "$work" \
+      qcdxkmsuc8280.mbn qcvss8280.mbn
 
     ${lib.concatMapStringsSep "\n" (file: ''
-      install -Dm0444 "$src/firmware/${firmwareRoot}/${file}" \
+      install -Dm0444 "$work/${file}" \
         "$out/lib/firmware/${firmwareRoot}/${file}"
     '') firmwareFiles}
 
