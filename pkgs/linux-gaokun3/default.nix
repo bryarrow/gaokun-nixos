@@ -1,20 +1,48 @@
-{ lib, stdenvNoCC }:
-stdenvNoCC.mkDerivation {
-  pname = "linux-gaokun3";
-  version = "0.0.0";
+{
+  buildLinux,
+  fetchFromGitHub,
+  lib,
+  ...
+}@args:
+let
+  pins = import ./pins.nix;
+in
+buildLinux (
+  {
+    pname = "linux-gaokun3";
+    version = pins.version;
 
-  dontUnpack = true;
-  dontBuild = true;
+    src = fetchFromGitHub {
+      inherit (pins)
+        owner
+        repo
+        rev
+        hash
+        ;
+    };
 
-  installPhase = ''
-    runHook preInstall
-    mkdir -p $out/share/gaokun3
-    echo "Placeholder for linux-gaokun3." > $out/share/gaokun3/linux-gaokun3-placeholder.txt
-    runHook postInstall
-  '';
+    # 代码树已经由 CI 重放补丁，板级配置和驱动默认值以
+    # gaokun3_defconfig 为准。
+    defconfig = "gaokun3_defconfig";
+    enableCommonConfig = true;
+    buildDTBs = true;
 
-  meta = {
-    description = "Placeholder for the gaokun3 kernel package";
-    platforms = lib.platforms.aarch64;
-  };
-}
+    kernelPatches = args.kernelPatches or [ ];
+
+    modDirVersion = "${pins.version}${pins.localVersion}";
+    structuredExtraConfig = import ./config { inherit lib pins; };
+
+    extraMeta = {
+      description = "Linux kernel for Huawei MateBook E Go 2023 (gaokun3 / SC8280XP)";
+      homepage = "https://github.com/gaokun3-dev/linux";
+      license = lib.licenses.gpl2Only;
+      platforms = lib.platforms.aarch64;
+    };
+  }
+  // lib.optionalAttrs (args ? randstructSeed) {
+    inherit (args) randstructSeed;
+  }
+  // lib.optionalAttrs (args ? features) {
+    inherit (args) features;
+  }
+)
