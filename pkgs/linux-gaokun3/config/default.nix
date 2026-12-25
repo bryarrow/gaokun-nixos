@@ -51,6 +51,10 @@ in
   # 会把隐藏的 NVME_AUTH 提升为 y；显式记录实际值，避免 Kconfig 冲突。
   NVME_AUTH = override lib.kernel.yes;
 
+  # gaokun3 profile在QCA NVM就绪后才显式加载hci_uart。若是内置驱动，内核会
+  # 在用户态服务运行前探测设备，无法通过阻止自动加载来消除顺序竞态。
+  BT_HCIUART = override lib.kernel.module;
+
   # 代码树明确关闭 integrity，这里固定该选择。
   INTEGRITY = override lib.kernel.no;
 

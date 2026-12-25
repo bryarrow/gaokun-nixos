@@ -115,12 +115,21 @@ let
         baseConfig.config.hardware.deviceTree.enable
         && baseConfig.config.hardware.deviceTree.name == "qcom/sc8280xp-huawei-gaokun3.dtb"
         && kernelMatches baseConfig
+        && projectKernel.structuredExtraConfig.BT_HCIUART.content.tristate == "m"
+        && builtins.elem "hci_uart" baseConfig.config.boot.blacklistedKernelModules
+        && baseConfig.config.systemd.services ? patch-nvm-bdaddr
+        && baseConfig.config.systemd.services ? gaokun3-load-hci-uart
+        && lib.any (lib.hasPrefix "L+ /lib/firmware ") baseConfig.config.systemd.tmpfiles.rules
         && !(baseConfig.options.hardware ? gaokun3)
       )
       "基础 profile 的默认配置不符合预期"
       ''
         kernel package: ${baseConfig.config.boot.kernelPackages.kernel.name}
+        BT_HCIUART: module required
         deviceTree: qcom/sc8280xp-huawei-gaokun3.dtb
+        Bluetooth NVM service: required
+        hci_uart blacklist: required
+        firmware fallback directory: required
         gaokun3 custom option: absent
       '';
 

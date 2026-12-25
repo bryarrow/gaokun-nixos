@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "patch-nvm-bdaddr"
+version = "1.0.0"
+description = "Generate a device-specific QCA WCN6855 Bluetooth NVM image"
+requires-python = ">=3.11"
+
+[project.scripts]
+patch-nvm-bdaddr = "patch_nvm_bdaddr.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["patch_nvm_bdaddr*"]

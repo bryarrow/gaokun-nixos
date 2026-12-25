@@ -1,20 +1,25 @@
-{ lib, stdenvNoCC }:
-stdenvNoCC.mkDerivation {
+{ lib, python3Packages }:
+python3Packages.buildPythonApplication {
   pname = "patch-nvm-bdaddr";
-  version = "0.0.0";
+  version = "1.0.0";
+  format = "pyproject";
 
-  dontUnpack = true;
-  dontBuild = true;
+  src = lib.cleanSource ./.;
 
-  installPhase = ''
-    runHook preInstall
-    mkdir -p $out/share/gaokun3
-    echo "Placeholder for patch-nvm-bdaddr." > $out/share/gaokun3/patch-nvm-bdaddr-placeholder.txt
-    runHook postInstall
+  nativeBuildInputs = [ python3Packages.setuptools ];
+
+  doCheck = true;
+  checkPhase = ''
+    runHook preCheck
+    python -m unittest discover -s tests -v
+    runHook postCheck
   '';
 
+  pythonImportsCheck = [ "patch_nvm_bdaddr" ];
+
   meta = {
-    description = "Placeholder for the Bluetooth NVM BDADDR patcher";
-    platforms = lib.platforms.aarch64;
+    description = "Generate a device-specific QCA WCN6855 Bluetooth NVM image";
+    mainProgram = "patch-nvm-bdaddr";
+    platforms = lib.platforms.linux;
   };
 }
