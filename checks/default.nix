@@ -62,6 +62,7 @@ let
   overlayPkgs = nixpkgs.legacyPackages.aarch64-linux.extend self.overlays.default;
 
   projectKernel = packagesForAarch64.linux-gaokun3;
+
   kernelMatches =
     config:
     let
@@ -117,6 +118,26 @@ let
         && kernelMatches baseConfig
         && projectKernel.structuredExtraConfig.BT_HCIUART.content.tristate == "m"
         && builtins.elem "hci_uart" baseConfig.config.boot.blacklistedKernelModules
+        && builtins.elem "pci-pwrctrl-pwrseq" baseConfig.config.boot.kernelModules
+        && builtins.elem "pwrseq-qcom-wcn" baseConfig.config.boot.kernelModules
+        && builtins.elem "ath11k_pci" baseConfig.config.boot.kernelModules
+        && builtins.elem "lpasscc_sc8280xp" baseConfig.config.boot.kernelModules
+        && builtins.elem "snd-soc-sc8280xp" baseConfig.config.boot.kernelModules
+        && builtins.elem "pwrseq-qcom-wcn" baseConfig.config.boot.initrd.kernelModules
+        && builtins.elem "pci-pwrctrl-pwrseq" baseConfig.config.boot.initrd.kernelModules
+        && lib.hasInfix "softdep pci-pwrctrl-pwrseq pre: pwrseq-qcom-wcn" baseConfig.config.boot.extraModprobeConfig
+        && lib.hasInfix "softdep ath11k_pci pre: qrtr pwrseq-qcom-wcn pci-pwrctrl-pwrseq" baseConfig.config.boot.extraModprobeConfig
+        && lib.hasInfix "softdep pinctrl_sc8280xp_lpass_lpi pre: lpasscc_sc8280xp" baseConfig.config.boot.extraModprobeConfig
+        && lib.any (
+          overlay: overlay.name == "gaokun3-wcn6855-board-variant"
+        ) baseConfig.config.hardware.deviceTree.overlays
+        && lib.any (
+          package: lib.hasPrefix "linux-firmware-gaokun3" (package.name or "")
+        ) baseConfig.config.hardware.firmware.paths
+        && lib.any (
+          package: lib.hasPrefix "audioreach-topology-gaokun3" (package.name or "")
+        ) baseConfig.config.hardware.firmware.paths
+        && baseConfig.config.environment.sessionVariables ? ALSA_CONFIG_UCM2
         && baseConfig.config.systemd.services ? patch-nvm-bdaddr
         && baseConfig.config.systemd.services ? gaokun3-load-hci-uart
         && lib.any (lib.hasPrefix "L+ /lib/firmware ") baseConfig.config.systemd.tmpfiles.rules
@@ -129,6 +150,8 @@ let
         deviceTree: qcom/sc8280xp-huawei-gaokun3.dtb
         Bluetooth NVM service: required
         hci_uart blacklist: required
+        WCN6855 firmware and ath11k boot wiring: required
+        AudioReach topology, UCM2 and LPASS modules: required
         firmware fallback directory: required
         gaokun3 custom option: absent
       '';

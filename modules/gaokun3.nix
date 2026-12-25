@@ -99,8 +99,70 @@ in
 {
   boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_gaokun3;
 
+  # WCN6855 通过 MHI 枚举。显式加载 PCI 电源控制和 ath11k，避免安装器或
+  # 已安装系统中只有驱动文件却暂时看不到 wlan 设备。
+  boot.kernelModules = [
+    "pwrseq-qcom-wcn"
+    "pci-pwrctrl-pwrseq"
+    "ath11k_pci"
+    "lpasscc_sc8280xp"
+    "snd-soc-sc8280xp"
+  ];
+
+  # PCIe host controller 在 initrd 之前就会开始探测，并在 10 秒 deferred
+  # probe 窗口后放弃。WCN6855 的 pwrseq 必须在这个窗口内绑定，才能为
+  # pcie4 上的 Wi-Fi 设备供电；只放到 stage 2 的 modules-load 已经太晚。
+  boot.initrd.kernelModules = [
+    "pwrseq-qcom-wcn"
+    "pci-pwrctrl-pwrseq"
+  ];
+
+  # ath11k 的异步 probe 会同步 request_module(QRTR)。先加载 QRTR 和 WCN6855
+  # 的供电/复位驱动，避免模块加载链被反向依赖卡住或 regulator 永远 defer。
+  boot.extraModprobeConfig = ''
+    softdep pci-pwrctrl-pwrseq pre: pwrseq-qcom-wcn
+    softdep ath11k_pci pre: qrtr pwrseq-qcom-wcn pci-pwrctrl-pwrseq
+    softdep pinctrl_sc8280xp_lpass_lpi pre: lpasscc_sc8280xp
+  '';
+
+  # WCN6855 通用固件来自 linux-firmware，机型文件由独立固件包提供。
+  hardware.enableRedistributableFirmware = lib.mkDefault true;
+  hardware.firmware = lib.mkBefore [
+    pkgs.audioreach-topology-gaokun3
+    pkgs.linux-firmware-gaokun3
+  ];
+
+  # 板载扬声器和编解码器使用 gaokun3 专用 UCM2 配置。
+  environment.sessionVariables.ALSA_CONFIG_UCM2 = "${pkgs.alsa-ucm-conf-gaokun3}";
+
   hardware.deviceTree.enable = true;
   hardware.deviceTree.name = lib.mkDefault "qcom/sc8280xp-huawei-gaokun3.dtb";
+  hardware.deviceTree.filter = lib.mkDefault "sc8280xp-huawei-gaokun3*.dtb";
+
+  # 该机型上报 qmi-chip-id=18，但通用 linux-firmware 的 HW_GK3 board
+  # 数据只覆盖 chip-id=2；chip-id=18 对应的板级数据名为 NTM_TW220。
+  # 固定内核树中的 DTB 仍填写 HW_GK3，因此在 DTB 打包阶段修正。该 workaround
+  # 应最终并入 linux-patches 的板级设备树。
+  hardware.deviceTree.overlays = [
+    {
+      name = "gaokun3-wcn6855-board-variant";
+      dtsText = ''
+        /dts-v1/;
+        /plugin/;
+
+        / {
+          compatible = "huawei,gaokun3";
+
+          fragment@0 {
+            target-path = "/soc@0/pcie@1c00000/pcie@0/wifi@0";
+            __overlay__ {
+              qcom,calibration-variant = "NTM_TW220";
+            };
+          };
+        };
+      '';
+    }
+  ];
 
   # QCA初始化会在hci_uart探测时同步请求NVM。udev自动加载模块时，用户态服务
   # 来不及先完成逐机地址生成，所以由下面的服务在NVM就绪后显式加载。
