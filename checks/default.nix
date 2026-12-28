@@ -155,6 +155,7 @@ let
         && builtins.elem "lpasscc_sc8280xp" baseConfig.config.boot.kernelModules
         && builtins.elem "snd-soc-sc8280xp" baseConfig.config.boot.kernelModules
         && !baseConfig.config.boot.initrd.includeDefaultModules
+        && !baseConfig.config.boot.initrd.systemd.tpm2.enable
         && !baseConfig.config.boot.initrd.allowMissingModules
         && lib.all (module: builtins.elem module baseConfig.config.boot.initrd.availableKernelModules) [
           "hid_generic"
@@ -195,6 +196,7 @@ let
         hci_uart blacklist: required
         WCN6855 firmware and ath11k boot wiring: required
         initrd default modules: disabled; missing modules: disallowed
+        initrd TPM2 support: disabled
         initrd storage and input modules: required
         AudioReach topology, UCM2 and LPASS modules: required
         firmware fallback directory: required

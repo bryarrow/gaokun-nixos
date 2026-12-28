@@ -109,11 +109,13 @@ in
     "snd-soc-sc8280xp"
   ];
 
-  # NixOS 的通用 initrd 模块集合包含 PCI EHCI/OHCI/UHCI 和 TPM 驱动，而
+  # NixOS 的通用 initrd 模块集合包含本内核未提供的 PCI EHCI/OHCI/UHCI
+  # 驱动，systemd initrd 的 TPM2 默认配置还会加入 tpm-tis 和 tpm-crb。
   # gaokun3 内核不提供这些驱动；NVMe、DWC3、xHCI 和 USB 键盘能力已有
   # 内建支持。
   # 保留内建设备，只声明启动阶段实际需要的可选驱动。
   boot.initrd.includeDefaultModules = lib.mkDefault false;
+  boot.initrd.systemd.tpm2.enable = lib.mkDefault false;
   boot.initrd.availableKernelModules = [
     "hid_generic"
     "nvme"
