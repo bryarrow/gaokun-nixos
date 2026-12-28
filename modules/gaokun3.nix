@@ -109,6 +109,22 @@ in
     "snd-soc-sc8280xp"
   ];
 
+  # NixOS 的通用 initrd 模块集合包含 PCI EHCI/OHCI/UHCI 和 TPM 驱动，而
+  # gaokun3 内核不提供这些驱动；NVMe、DWC3、xHCI 和 USB 键盘能力已有
+  # 内建支持。
+  # 保留内建设备，只声明启动阶段实际需要的可选驱动。
+  boot.initrd.includeDefaultModules = lib.mkDefault false;
+  boot.initrd.availableKernelModules = [
+    "hid_generic"
+    "nvme"
+    "phy-qcom-snps-femto-v2"
+    "sd_mod"
+    "uas"
+    "usb-storage"
+    "usbhid"
+    "xhci_hcd"
+  ];
+
   # PCIe host controller 在 initrd 之前就会开始探测，并在 10 秒 deferred
   # probe 窗口后放弃。WCN6855 的 pwrseq 必须在这个窗口内绑定，才能为
   # pcie4 上的 Wi-Fi 设备供电；只放到 stage 2 的 modules-load 已经太晚。

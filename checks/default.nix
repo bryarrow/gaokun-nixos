@@ -154,6 +154,18 @@ let
         && builtins.elem "ath11k_pci" baseConfig.config.boot.kernelModules
         && builtins.elem "lpasscc_sc8280xp" baseConfig.config.boot.kernelModules
         && builtins.elem "snd-soc-sc8280xp" baseConfig.config.boot.kernelModules
+        && !baseConfig.config.boot.initrd.includeDefaultModules
+        && !baseConfig.config.boot.initrd.allowMissingModules
+        && lib.all (module: builtins.elem module baseConfig.config.boot.initrd.availableKernelModules) [
+          "hid_generic"
+          "nvme"
+          "phy-qcom-snps-femto-v2"
+          "sd_mod"
+          "uas"
+          "usb-storage"
+          "usbhid"
+          "xhci_hcd"
+        ]
         && builtins.elem "pwrseq-qcom-wcn" baseConfig.config.boot.initrd.kernelModules
         && builtins.elem "pci-pwrctrl-pwrseq" baseConfig.config.boot.initrd.kernelModules
         && lib.hasInfix "softdep pci-pwrctrl-pwrseq pre: pwrseq-qcom-wcn" baseConfig.config.boot.extraModprobeConfig
@@ -182,6 +194,8 @@ let
         Bluetooth NVM service: required
         hci_uart blacklist: required
         WCN6855 firmware and ath11k boot wiring: required
+        initrd default modules: disabled; missing modules: disallowed
+        initrd storage and input modules: required
         AudioReach topology, UCM2 and LPASS modules: required
         firmware fallback directory: required
         gaokun3 custom option: absent
@@ -255,6 +269,29 @@ let
         touch "$out"
       '';
 
+  initrdModulesCheck =
+    let
+      rootModules = lib.unique (
+        baseConfig.config.boot.initrd.availableKernelModules ++ baseConfig.config.boot.initrd.kernelModules
+      );
+    in
+    pkgs.runCommand "gaokun3-initrd-modules"
+      {
+        nativeBuildInputs = [ pkgs.kmod ];
+      }
+      ''
+        set -euo pipefail
+
+        for module in ${lib.concatMapStringsSep " " lib.escapeShellArg rootModules}; do
+          modprobe --config no-config \
+            -d ${lib.escapeShellArg (toString (lib.getOutput "modules" projectKernel))} \
+            --set-version ${lib.escapeShellArg projectKernel.modDirVersion} \
+            --show-depends "$module" >/dev/null
+        done
+
+        touch "$out"
+      '';
+
   touchscreenTunerCheck =
     pkgs.runCommand "gaokun3-touchscreen-tuner"
       {
@@ -311,6 +348,7 @@ in
   documentation-links = documentationLinksCheck;
 }
 // lib.optionalAttrs isAarch64 {
+  initrd-modules = initrdModulesCheck;
   installer-wiring = installerWiringCheck;
   package-builds = packageBuilds;
   touchscreen-tuner = touchscreenTunerCheck;
