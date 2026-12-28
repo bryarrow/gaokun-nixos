@@ -56,7 +56,7 @@ nixpkgs.config.allowUnfreePredicate = pkg:
 
 ```bash
 nix build github:gaokun3-dev/nixos-gaokun3#installer-iso
-sudo dd if=result/iso/nixos-gaokun3-*.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=result/iso/nixos-gaokun3.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 `dd` 会直接覆盖目标磁盘，不会再次询问。完整流程请参考 [NixOS 安装指南](https://nixos.org/manual/nixos/stable/#sec-installation-manual)。

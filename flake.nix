@@ -59,7 +59,10 @@
 
           gaokun3-el2 = pkgs.callPackage ./pkgs/gaokun3-el2 { };
 
-          installer-iso = pkgs.callPackage ./pkgs/installer-iso { };
+          installer-iso = pkgs.callPackage ./pkgs/installer-iso {
+            inherit nixpkgs self;
+            system = "aarch64-linux";
+          };
 
           gaokun3 = pkgs.callPackage ./pkgs/gaokun3 { };
 

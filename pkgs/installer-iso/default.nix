@@ -1,20 +1,30 @@
-{ lib, stdenvNoCC }:
-stdenvNoCC.mkDerivation {
-  pname = "installer-iso";
-  version = "0.0.0";
-
-  dontUnpack = true;
-  dontBuild = true;
-
-  installPhase = ''
-    runHook preInstall
-    mkdir -p $out/share/gaokun3
-    echo "Placeholder for installer-iso." > $out/share/gaokun3/installer-iso-placeholder.txt
-    runHook postInstall
-  '';
-
-  meta = {
-    description = "Placeholder for the gaokun3 installation image";
-    platforms = lib.platforms.aarch64;
+{
+  nixpkgs,
+  self,
+  system ? "aarch64-linux",
+}:
+let
+  installer = nixpkgs.lib.nixosSystem {
+    inherit system;
+    specialArgs = {
+      nixpkgsSource = nixpkgs.outPath;
+    };
+    modules = [
+      {
+        nixpkgs.config.allowUnfreePredicate =
+          pkg:
+          builtins.elem (nixpkgs.lib.getName pkg) [
+            "linux-firmware-gaokun3"
+          ];
+        nixpkgs.overlays = [ self.overlays.default ];
+      }
+      "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
+      ../../modules/installer.nix
+    ];
   };
-}
+in
+installer.config.system.build.isoImage.overrideAttrs (_: {
+  passthru = {
+    inherit installer;
+  };
+})

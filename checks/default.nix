@@ -8,6 +8,12 @@ let
   inherit (pkgs) lib;
 
   isAarch64 = system == "aarch64-linux";
+  installerExcludedPackages = [
+    "gaokun3-el2"
+    "qebspil"
+    "slbounce"
+    "touchscreen-tuner"
+  ];
 
   # 所有模块检查都在目标架构上评估；checks.x86_64-linux 只是为
   # 开发机提供同样的评估检查，不构建 aarch64 产物。
@@ -62,6 +68,30 @@ let
   overlayPkgs = nixpkgs.legacyPackages.aarch64-linux.extend self.overlays.default;
 
   projectKernel = packagesForAarch64.linux-gaokun3;
+  installerPkg = packagesForAarch64.installer-iso;
+  installerConfig = installerPkg.passthru.installer;
+  installerSystem = installerConfig.config;
+
+  installerRequiredParams = [
+    "clk_ignore_unused"
+    "pd_ignore_unused"
+    "arm64.nopauth"
+    "iommu.passthrough=0"
+    "iommu.strict=0"
+    "deferred_probe_timeout=10"
+    "fw_devlink.sync_state=timeout"
+    "efi=noruntime"
+    "fbcon=rotate:1"
+    "usbhid.quirks=0x12d1:0x10b8:0x21000000"
+    "plymouth.enable=0"
+  ];
+
+  installerKernelDir = baseNameOf (toString installerSystem.boot.kernelPackages.kernel);
+  installerInitrdDir = baseNameOf (toString installerSystem.system.build.initialRamdisk);
+  installerDeviceTreeDir = baseNameOf (toString installerSystem.hardware.deviceTree.package);
+  installerToplevel = builtins.unsafeDiscardStringContext (
+    toString installerSystem.system.build.toplevel
+  );
 
   kernelMatches =
     config:
@@ -177,6 +207,53 @@ let
         kernel package: ${el2Config.config.boot.kernelPackages.kernel.name}
       '';
 
+  moduleInstallerCheck =
+    mkCheck "module-installer"
+      (
+        installerSystem.hardware.deviceTree.enable
+        && installerSystem.hardware.deviceTree.name == "qcom/sc8280xp-huawei-gaokun3.dtb"
+        && kernelMatches installerConfig
+        && lib.all (param: builtins.elem param installerSystem.boot.kernelParams) installerRequiredParams
+        && installerSystem.image.baseName == "nixos-gaokun3"
+        && installerSystem.boot.initrd.allowMissingModules
+        && !installerSystem.boot.supportedFilesystems.zfs
+        && !installerSystem.boot.supportedFilesystems.cifs
+        &&
+          installerSystem.isoImage.volumeID == "nixos-gaokun3-${installerSystem.system.nixos.release}-aarch64"
+        && installerSystem.isoImage.makeEfiBootable
+        && installerSystem.isoImage.makeUsbBootable
+        && !installerSystem.isoImage.makeBiosBootable
+        && !installerSystem.isoImage.compressImage
+        && !(lib.any (
+          package: builtins.elem (lib.getName package) installerExcludedPackages
+        ) installerSystem.environment.systemPackages)
+        && installerPkg.name == "nixos-gaokun3.iso"
+      )
+      "安装镜像的默认配置不符合预期"
+      ''
+        kernel package: ${installerSystem.boot.kernelPackages.kernel.name}
+        deviceTree: qcom/sc8280xp-huawei-gaokun3.dtb
+        bootloader: systemd-boot with an explicit devicetree entry
+        image: nixos-gaokun3.iso
+        EL2 and touchscreen tuner packages: absent
+      '';
+
+  installerWiringCheck =
+    pkgs.runCommand "gaokun3-installer-wiring"
+      {
+        nativeBuildInputs = [ pkgs.mtools ];
+      }
+      ''
+        mcopy -i ${installerSystem.system.build.gaokun3InstallerEsp} \
+          ::/loader/entries/nixos.conf nixos.conf
+
+        grep -qF -- 'linux /EFI/nixos/${installerKernelDir}/${installerSystem.system.boot.loader.kernelFile}' nixos.conf
+        grep -qF -- 'initrd /EFI/nixos/${installerInitrdDir}/${installerSystem.system.boot.loader.initrdFile}' nixos.conf
+        grep -qF -- 'devicetree /EFI/nixos/${installerDeviceTreeDir}/${installerSystem.hardware.deviceTree.name}' nixos.conf
+        grep -qF -- 'init=${installerToplevel}/init' nixos.conf
+        touch "$out"
+      '';
+
   documentationLinksCheck =
     pkgs.runCommand "documentation-links-check"
       {
@@ -208,8 +285,10 @@ in
   module-gaokun3 = moduleBaseCheck;
   module-overrides = moduleOverrideCheck;
   module-gaokun3-el2 = moduleEl2Check;
+  module-installer = moduleInstallerCheck;
   documentation-links = documentationLinksCheck;
 }
 // lib.optionalAttrs isAarch64 {
+  installer-wiring = installerWiringCheck;
   package-builds = packageBuilds;
 }
