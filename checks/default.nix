@@ -278,6 +278,7 @@ let
   documentationLinksCheck =
     pkgs.runCommand "documentation-links-check"
       {
+        SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
         nativeBuildInputs = [ pkgs.lychee ];
       }
       ''
