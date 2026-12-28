@@ -99,6 +99,29 @@ in
 {
   boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_gaokun3;
 
+  # 对齐 gaokun3-dev 的公共启动参数。fw_devlink 超时用于在 GMU 没有对应
+  # 驱动时结束 GCC/GPUCC 的 sync_state 等待；efi=noruntime 不会关闭
+  # qcom_scm 的 efivar 通道，因此还要禁用 efi_pstore，避免崩溃日志写满 NVRAM。
+  # desktop flavor 不提供 msm.fw_handoff 接口，不传 Android 的该参数；
+  # earlycon=efifb 则会导致该机启动卡死。
+  boot.kernelParams = [
+    "console=tty0"
+    "iommu.passthrough=0"
+    "iommu.strict=0"
+    "printk.devkmsg=on"
+    "deferred_probe_timeout=10"
+    "fw_devlink.sync_state=timeout"
+    "clk_ignore_unused"
+    "pd_ignore_unused"
+    "arm64.nopauth"
+    "efi=noruntime"
+    "efi_pstore.pstore_disable=1"
+    "fbcon=rotate:1"
+    "usbhid.quirks=0x12d1:0x10b8:0x21000000"
+    "himax_hx83121a_spi.disable_pressure=0"
+    "snd_usb_audio.index=-2,-2,-2,-2"
+  ];
+
   # WCN6855 通过 MHI 枚举。显式加载 PCI 电源控制和 ath11k，避免安装器或
   # 已安装系统中只有驱动文件却暂时看不到 wlan 设备。
   boot.kernelModules = [

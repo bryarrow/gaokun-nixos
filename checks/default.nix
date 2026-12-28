@@ -73,18 +73,22 @@ let
   installerConfig = installerPkg.passthru.installer;
   installerSystem = installerConfig.config;
 
-  installerRequiredParams = [
+  commonKernelParams = [
+    "console=tty0"
+    "iommu.passthrough=0"
+    "iommu.strict=0"
+    "printk.devkmsg=on"
+    "deferred_probe_timeout=10"
+    "fw_devlink.sync_state=timeout"
     "clk_ignore_unused"
     "pd_ignore_unused"
     "arm64.nopauth"
-    "iommu.passthrough=0"
-    "iommu.strict=0"
-    "deferred_probe_timeout=10"
-    "fw_devlink.sync_state=timeout"
     "efi=noruntime"
+    "efi_pstore.pstore_disable=1"
     "fbcon=rotate:1"
     "usbhid.quirks=0x12d1:0x10b8:0x21000000"
-    "plymouth.enable=0"
+    "himax_hx83121a_spi.disable_pressure=0"
+    "snd_usb_audio.index=-2,-2,-2,-2"
   ];
 
   installerKernelDir = baseNameOf (toString installerSystem.boot.kernelPackages.kernel);
@@ -147,6 +151,7 @@ let
         baseConfig.config.hardware.deviceTree.enable
         && baseConfig.config.hardware.deviceTree.name == "qcom/sc8280xp-huawei-gaokun3.dtb"
         && kernelMatches baseConfig
+        && lib.all (param: builtins.elem param baseConfig.config.boot.kernelParams) commonKernelParams
         && projectKernel.structuredExtraConfig.BT_HCIUART.content.tristate == "m"
         && builtins.elem "hci_uart" baseConfig.config.boot.blacklistedKernelModules
         && builtins.elem "pci-pwrctrl-pwrseq" baseConfig.config.boot.kernelModules
@@ -192,6 +197,7 @@ let
         kernel package: ${baseConfig.config.boot.kernelPackages.kernel.name}
         BT_HCIUART: module required
         deviceTree: qcom/sc8280xp-huawei-gaokun3.dtb
+        common gaokun3 kernel command line: required
         Bluetooth NVM service: required
         hci_uart blacklist: required
         WCN6855 firmware and ath11k boot wiring: required
@@ -230,7 +236,7 @@ let
         installerSystem.hardware.deviceTree.enable
         && installerSystem.hardware.deviceTree.name == "qcom/sc8280xp-huawei-gaokun3.dtb"
         && kernelMatches installerConfig
-        && lib.all (param: builtins.elem param installerSystem.boot.kernelParams) installerRequiredParams
+        && lib.all (param: builtins.elem param installerSystem.boot.kernelParams) commonKernelParams
         && installerSystem.image.baseName == "nixos-gaokun3"
         && installerSystem.boot.initrd.allowMissingModules
         && !installerSystem.boot.supportedFilesystems.zfs
