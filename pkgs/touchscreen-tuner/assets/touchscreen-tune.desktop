@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Touchscreen Tune
+Comment=Adjust Himax HX83121A touch parameters
+Exec=@out@/bin/touchscreen-tune
+Icon=touchscreen-tune
+Terminal=false
+Categories=Settings;HardwareSettings;
+StartupNotify=true

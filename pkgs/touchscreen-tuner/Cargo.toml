@@ -1,0 +1,27 @@
+[package]
+name = "gaokun-touchscreen-tuner"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "gaokun_touchscreen_tuner"
+path = "src/lib.rs"
+
+[[bin]]
+name = "touchscreen-tune"
+path = "src/bin/touchscreen-tune.rs"
+test = false
+
+[[bin]]
+name = "gaokun-touchscreen-helper"
+path = "src/bin/gaokun-touchscreen-helper.rs"
+test = false
+
+[dependencies]
+gtk4 = "0.10"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

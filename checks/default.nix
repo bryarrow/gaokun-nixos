@@ -68,6 +68,7 @@ let
   overlayPkgs = nixpkgs.legacyPackages.aarch64-linux.extend self.overlays.default;
 
   projectKernel = packagesForAarch64.linux-gaokun3;
+  touchscreenTuner = packagesForAarch64.touchscreen-tuner;
   installerPkg = packagesForAarch64.installer-iso;
   installerConfig = installerPkg.passthru.installer;
   installerSystem = installerConfig.config;
@@ -254,6 +255,26 @@ let
         touch "$out"
       '';
 
+  touchscreenTunerCheck =
+    pkgs.runCommand "gaokun3-touchscreen-tuner"
+      {
+        nativeBuildInputs = [ pkgs.desktop-file-utils ];
+      }
+      ''
+        test -x ${touchscreenTuner}/bin/touchscreen-tune
+        test -x ${touchscreenTuner}/bin/gaokun-touchscreen-helper
+        test -f ${touchscreenTuner}/share/icons/hicolor/scalable/apps/touchscreen-tune.svg
+
+        grep -qF -- 'Exec=${touchscreenTuner}/bin/touchscreen-tune' \
+          ${touchscreenTuner}/share/applications/touchscreen-tune.desktop
+        grep -qF -- 'Icon=touchscreen-tune' \
+          ${touchscreenTuner}/share/applications/touchscreen-tune.desktop
+        desktop-file-validate \
+          ${touchscreenTuner}/share/applications/touchscreen-tune.desktop
+
+        touch "$out"
+      '';
+
   documentationLinksCheck =
     pkgs.runCommand "documentation-links-check"
       {
@@ -291,4 +312,5 @@ in
 // lib.optionalAttrs isAarch64 {
   installer-wiring = installerWiringCheck;
   package-builds = packageBuilds;
+  touchscreen-tuner = touchscreenTunerCheck;
 }
