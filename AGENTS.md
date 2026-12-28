@@ -2,18 +2,18 @@
 
 本仓库为华为 MateBook E Go 2023（gaokun3，Snapdragon 8cx Gen 3 / SC8280XP）提供 NixOS 支持。仓库负责 Nix 打包、NixOS 硬件 profile、overlay、安装镜像和文档。
 
-内核补丁与板级支持由 [gaokun3-dev/linux-patches](https://github.com/gaokun3-dev/linux-patches) 维护，CI 将重放结果发布到 [gaokun3-dev/linux](https://github.com/gaokun3-dev/linux)。本仓库只消费生成的代码树，不保存内核补丁。
+Linux桌面内核与板级支持由 [gaokun3/linux](https://github.com/gaokun3/linux) 维护，是本仓库面向 Linux 上游的主要贡献目标。本仓库固定其不可变提交和源码哈希，不保存内核补丁。
 
 ## 1. Repository Layout & Boundaries
 
 ### 内核
 
-- `gaokun3-dev/linux-patches` 是内核补丁、设备树和板级配置的唯一来源。
-- `gaokun3-dev/linux` 是 CI 重放后的完整内核树。本仓库固定其 tag、commit 和源码 hash。
+- `gaokun3/linux` 是桌面 Linux 内核、设备树和板级配置的上游代码树。
+- 本仓库固定`gaokun3/linux`的不可变 commit 和源码 hash，不跟随移动的分支头。
 - 本仓库不保存 `patches/`、`dts/`，不维护 patch queue，也不在 Nix 中重放补丁。
 - 内核源码、版本和配置 pin 位于 `pkgs/linux-gaokun3/pins.nix`。
 - 内核配置片段位于 `pkgs/linux-gaokun3/config/`，只保存 NixOS 侧需要审查的增量；不要复制完整的 `gaokun3_defconfig`。
-- 内核改动应提交到 `linux-patches`，不要修改 `fetchFromGitHub` 得到的源码树。
+- 内核改动应提交到 `gaokun3/linux`，不要修改 `fetchFromGitHub` 得到的源码树。
 
 ### 软件包
 
@@ -53,7 +53,7 @@
 - 修改前先读对应包或子系统的 `README.md`、`docs/dev/` 中的架构文档。
 - 不要凭记忆写 `CONFIG_*`、设备树 compatible、NixOS 选项名或内核模块名；从固定内核树、nixpkgs 源码或 `nix eval` 中核实。
 - 把修复放在所属层：
-  - 内核和板级支持：`linux-patches`
+  - 内核和板级支持：`gaokun3/linux`
   - 固件和第三方组件：各自上游
   - Nix 打包、NixOS profile、overlay、安装镜像和文档：本仓库
 - 代码、脚本和配置保持与主机无关，不写个人路径、主机名、网络地址或凭据。
@@ -62,7 +62,7 @@
 
 ### 内核更新
 
-- 只能修改 `pkgs/linux-gaokun3/pins.nix` 来更新内核 tag、commit、version、`LOCALVERSION`、对应 `linux-patches` 队列提交和源码 hash。
+- 只能修改 `pkgs/linux-gaokun3/pins.nix` 来更新内核 commit、源码 version、桌面发行版打包修订、`LOCALVERSION`和源码 hash。
 - 不要跟随移动的分支头，不要使用 `lib.fakeHash`。
 - 更新后确认 `modDirVersion` 与内核树中的 `CONFIG_LOCALVERSION` 一致。
 - 新内核可能改变 Kconfig 符号；用源码确认后同步调整 `config/` 片段和 `checks` 中的符号断言。

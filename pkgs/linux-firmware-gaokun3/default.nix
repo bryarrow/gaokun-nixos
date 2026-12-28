@@ -98,7 +98,7 @@ stdenvNoCC.mkDerivation {
 
   meta = {
     description = "Model-specific non-topology firmware for the Huawei MateBook E Go 2023 (gaokun3)";
-    homepage = "https://github.com/gaokun3-dev/nixos-gaokun3";
+    homepage = "https://github.com/gaokun3/nixos-gaokun3";
     license = lib.licenses.unfree;
     platforms = lib.platforms.linux;
   };

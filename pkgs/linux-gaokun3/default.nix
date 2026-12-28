@@ -10,7 +10,7 @@ in
 buildLinux (
   {
     pname = "linux-gaokun3";
-    version = pins.version;
+    version = "${pins.version}-${pins.packageRevision}";
 
     src = fetchFromGitHub {
       inherit (pins)
@@ -34,7 +34,7 @@ buildLinux (
 
     extraMeta = {
       description = "Linux kernel for Huawei MateBook E Go 2023 (gaokun3 / SC8280XP)";
-      homepage = "https://github.com/gaokun3-dev/linux";
+      homepage = "https://github.com/gaokun3/linux";
       license = lib.licenses.gpl2Only;
       platforms = lib.platforms.aarch64;
     };

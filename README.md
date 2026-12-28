@@ -8,7 +8,7 @@
 
 - 提供 `gaokun3.nixosModules.gaokun3` NixOS 硬件 profile 。
 - 提供 `gaokun3.nixosModules.gaokun3-el2` profile，可以以 EL2 启动 NixOS 获得硬件虚拟化支持。
-- 内核基于 [gaokun3-dev/linux](https://github.com/gaokun3-dev/linux) 发布的 `linux-7.4.y-gaokun-desktop` 代码树构建。
+- 内核基于 [gaokun3/linux](https://github.com/gaokun3/linux) 固定的桌面内核提交构建。
 - 自带机型专用固件，包括 DSP 固件和板载声卡使用的音频 topology。
 - 自带蓝牙 NVM patcher、触摸屏调参工具和 ALSA UCM 配置。
 - 提供安装镜像，使用正确的内核、设备树和命令行启动设备。
@@ -21,7 +21,7 @@
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    gaokun3.url = "github:gaokun3-dev/nixos-gaokun3";
+    gaokun3.url = "github:gaokun3/nixos-gaokun3";
   };
 
   outputs = { nixpkgs, gaokun3, ... }: {
@@ -55,7 +55,7 @@ nixpkgs.config.allowUnfreePredicate = pkg:
 安装镜像基于 NixOS 官方最小安装镜像，并替换为本机的内核、设备树和内核命令行。构建方式：
 
 ```bash
-nix build github:gaokun3-dev/nixos-gaokun3#installer-iso
+nix build github:gaokun3/nixos-gaokun3#installer-iso
 sudo dd if=result/iso/nixos-gaokun3.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
@@ -115,9 +115,9 @@ EL2 路径目前仍是实验性功能。详细说明见 [docs/el2_kvm_guide_en.m
 
 ## 内核
 
-内核使用 nixpkgs 的 `buildLinux` 构建，源码来自 `linux-7.4.y-gaokun-desktop` 代码树。该代码树由 CI 从 [gaokun3-dev/linux-patches](https://github.com/gaokun3-dev/linux-patches) 重放补丁后生成，后者是内核补丁和板级配置的唯一来源。
+内核使用 nixpkgs 的 `buildLinux` 构建，源码来自 [gaokun3/linux](https://github.com/gaokun3/linux) 的桌面内核代码树，后者负责 Linux 内核、设备树和板级配置。
 
-本仓库不维护内核补丁队列。`nix/pins.nix` 记录了不可变的树 tag、对应 commit、对应的 `linux-patches` 队列提交以及源码 hash。内核包使用代码树中的 `gaokun3_defconfig`、nixpkgs 的通用内核配置，以及 `nix/config/` 中经过审查的 gaokun3 配置片段。
+本仓库不维护内核补丁队列。`pkgs/linux-gaokun3/pins.nix` 记录了不可变的 commit、源码版本、桌面发行版打包修订、`LOCALVERSION`以及源码 hash。内核包使用代码树中的 `gaokun3_defconfig`、nixpkgs 的通用内核配置，以及 `pkgs/linux-gaokun3/config/` 中经过审查的 gaokun3 配置片段。
 
 ## 软件包
 
@@ -184,12 +184,11 @@ nix build .#linux-gaokun3
 
 `nix flake check` 在 `aarch64-linux` 上评估 flake 接口、overlay 和 NixOS profile，并构建项目提供的全部包；在 `x86_64-linux` 上只运行评估检查，不构建 aarch64 产物。当前检查项包括 `eval`、`overlay`、`module-gaokun3`、`module-overrides`、`module-gaokun3-el2` 和 aarch64 专用的 `package-builds`。
 
-内核改动属于 `gaokun3-dev/linux-patches`；本仓库消费生成的代码树。Nix 打包、模块行为和打包相关问题在本仓库处理。
+Linux 内核、设备树和板级配置改动属于 [gaokun3/linux](https://github.com/gaokun3/linux)。Nix 打包、模块行为和发行版集成相关问题在本仓库处理。
 
 ## 文档
 
 - [EL2 说明](docs/el2_kvm_guide_en.md)
-- [gaokun3-dev/linux](https://github.com/gaokun3-dev/linux)
-- [gaokun3-dev/linux-patches](https://github.com/gaokun3-dev/linux-patches)
+- [gaokun3/linux](https://github.com/gaokun3/linux)
 
 ## 许可证

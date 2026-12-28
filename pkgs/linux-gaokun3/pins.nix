@@ -1,14 +1,12 @@
 {
-  owner = "gaokun3-dev";
+  owner = "gaokun3";
   repo = "linux";
 
-  tag = "linux-7.4.y-gaokun-desktop-e09f2dc34de4";
-  rev = "1d156293b9c73ad10f3e6d6c0ab0fbb600243266";
-
-  # linux-patches 中生成该代码树的队列提交。
-  patchesRev = "e09f2dc34de4fe919b18777a0f6f5660cb9321ad";
+  # gaokun3/packages 当前固定的桌面内核提交与打包修订。
+  rev = "d26cabbd50f5e0830cbf9a6bb3ea6154d2fcc085";
 
   version = "7.4.0";
+  packageRevision = "2";
   localVersion = "-gaokun3-desktop";
-  hash = "sha256-flcWFcJaXg/2X/QAVFdKCp5OqNhYUyt86zwTx+Z6Mfs=";
+  hash = "sha256-zH8LCYcJA3OR7PGXiFLVXm2L2o4q4DInOVYssH/p8+k=";
 }

@@ -39,10 +39,10 @@ profile不会替用户接受`linux-firmware`或`linux-firmware-gaokun3`的许可
 文件的布局和反向字节序假设；上机验证仍应检查冷启动日志中的`hci_qca` setup结果和
 `bluetoothctl show`报告的地址，并确认多台设备得到不同地址。
 
-当前固定内核的设备树仍提供固定的`local-bd-address`。只有在`linux-patches`中移除该
+当前固定内核的设备树仍提供固定的`local-bd-address`。只有在`gaokun3/linux`中移除该
 属性，或改由启动器为每台设备注入地址后，NVM中的地址才会成为通过HCI生效的唯一来源。
 服务也要求该设备树明确选择`wcnhpnv21g.bin`；如果驱动继续根据board id选择带板号的
-变体，profile必须与`linux-patches`和设备树同步更新，否则无法在驱动加载前确定文件名。
+变体，profile必须与`gaokun3/linux`和设备树同步更新，否则无法在驱动加载前确定文件名。
 
 固件只在QCA驱动初始化时读取。切换NixOS generation不会强制卸载已经运行的
 `hci_uart`，新固件应在后续重启中生效。

@@ -99,8 +99,8 @@ in
 {
   boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_gaokun3;
 
-  # 对齐 gaokun3-dev 的公共启动参数。fw_devlink 超时用于在 GMU 没有对应
-  # 驱动时结束 GCC/GPUCC 的 sync_state 等待；efi=noruntime 不会关闭
+  # fw_devlink 超时用于在 GMU 没有对应驱动时结束 GCC/GPUCC 的
+  # sync_state 等待；efi=noruntime 不会关闭
   # qcom_scm 的 efivar 通道，因此还要禁用 efi_pstore，避免崩溃日志写满 NVRAM。
   # desktop flavor 不提供 msm.fw_handoff 接口，不传 Android 的该参数；
   # earlycon=efifb 则会导致该机启动卡死。
@@ -183,7 +183,7 @@ in
   # 该机型上报 qmi-chip-id=18，但通用 linux-firmware 的 HW_GK3 board
   # 数据只覆盖 chip-id=2；chip-id=18 对应的板级数据名为 NTM_TW220。
   # 固定内核树中的 DTB 仍填写 HW_GK3，因此在 DTB 打包阶段修正。该 workaround
-  # 应最终并入 linux-patches 的板级设备树。
+  # 应最终并入 gaokun3/linux 的板级设备树。
   hardware.deviceTree.overlays = [
     {
       name = "gaokun3-wcn6855-board-variant";
