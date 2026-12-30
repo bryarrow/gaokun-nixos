@@ -20,7 +20,7 @@
 | 软件包 | 许可证（SPDX / Nix） | 上游来源 | 随附许可文件 | 允许公开二进制缓存 |
 | --- | --- | --- | --- | --- |
 | `linux-gaokun3` | `GPL-2.0-only`（`gpl2Only`） | [gaokun3/linux](https://github.com/gaokun3/linux) | 内核源码树内`COPYING` / `LICENSES/` | 是 |
-| `linux-firmware-gaokun3` | `unfree` | Windows Update FE3（Huawei设备更新`200.0.10.0`的6个CAB） | 见第3节（脚本参考许可：[LICENSE.uup-media-creator](../../pkgs/linux-firmware-gaokun3/LICENSE.uup-media-creator)） | **否** |
+| `linux-firmware-gaokun3` | `unfree` | Windows Update FE3（Huawei设备更新`200.0.10.0`的7个CAB） | 见第3节（脚本参考许可：[LICENSE.uup-media-creator](../../pkgs/linux-firmware-gaokun3/LICENSE.uup-media-creator)） | **否** |
 | `audioreach-topology-gaokun3` | `BSD-3-Clause`（`bsd3`） | `linux-firmware`标签`20261124`的`LENOVO/21BX/audioreach-tplg.bin` | `$out/share/licenses/audioreach-topology-gaokun3/LICENCE.linaro` | 是 |
 | `alsa-ucm-conf-gaokun3` | `BSD-3-Clause`、`GPL-2.0-only`（`[ bsd3 gpl2Only ]`） | `nixpkgs`的`alsa-ucm-conf` + [whitelewi1-ctrl/matebook-e-go-linux](https://github.com/whitelewi1-ctrl/matebook-e-go-linux)的`sc8280xp.conf` | [LICENSE.gpl2](../../pkgs/alsa-ucm-conf-gaokun3/LICENSE.gpl2)及`$out/share/licenses/alsa-ucm-conf-gaokun3/LICENSE.gpl2` | 是 |
 | `patch-nvm-bdaddr` | `GPL-2.0-only`（`gpl2Only`） | 本仓库原创（Python） | 根目录[LICENSE](../../LICENSE) | 是 |
@@ -29,6 +29,9 @@
 | `libcamera-gaokun3` | `LGPL-2.1-or-later`、`GPL-2.0-or-later`、`Apache-2.0` | [gaokun3/libcamera-gaokun](https://github.com/gaokun3/libcamera-gaokun)（`pipeline/qcom-ife/gaokun/*`为Apache-2.0） | 上游源码树内`LICENSES/` | 是 |
 | `pipewire-gaokun3` | `MIT`（继承`nixpkgs.pipewire`） | `nixpkgs` `pipewire.override`（链接`libcamera-gaokun3`） | 上游源码树内`LICENSE` | 是 |
 | `wireplumber-gaokun3` | `MIT`（继承`nixpkgs.wireplumber`） | `nixpkgs` `wireplumber.override`（链接`pipewire-gaokun3`） | 上游源码树内`LICENSE` | 是 |
+| `hexagonrpc-gaokun3` | `GPL-3.0-only`（继承`nixpkgs.hexagonrpc`） | `nixpkgs` `hexagonrpc`（[linux-msm/hexagonrpc](https://github.com/linux-msm/hexagonrpc)） + [gaokun3/packages](https://github.com/gaokun3/packages) CR剥离补丁 | 上游源码树内`COPYING` | 是 |
+| `libssc-gaokun3` | `GPL-3.0-only`（继承`nixpkgs.libssc`） | `nixpkgs` `libssc`（[DylanVanAssche/libssc](https://codeberg.org/DylanVanAssche/libssc)） + [gaokun3/packages](https://github.com/gaokun3/packages) TCS3701/SLPI补丁 | 上游源码树内`COPYING` | 是 |
+| `iio-sensor-proxy-gaokun3` | `GPL-3.0`（继承`nixpkgs.iio-sensor-proxy`） | `nixpkgs` `iio-sensor-proxy.override`（链接`libssc-gaokun3`并附带`99-gaokun3-sensors.rules`） | 上游源码树内`COPYING` | 是 |
 | `tcblaunch-gaokun3` | `unfree` | Microsoft Public Symbol Server（Windows 11 22H2 ARM64 `10.0.22621.382`） | 见第3节 | **否** |
 | `gaokun3-el2`（纯开源stub） | `GPL-2.0-only`（`gpl2Only`） | 融合[TravMurav/slbounce](https://github.com/TravMurav/slbounce) / [gaokun3/macos](https://github.com/gaokun3/macos)（BSD-3-Clause）与[stephan-gh/qebspil](https://github.com/stephan-gh/qebspil)（GPL-2.0-only），另使用`ncroxon/gnu-efi`头文件与`dgibson/dtc`的`libfdt` | `$out/share/licenses/gaokun3-el2/COPYING.gpl2` | 是（仅纯stub） |
 | `gaokun3` | `GPL-2.0-only`（`gpl2Only`） | 本仓库默认入口说明包 | 根目录[LICENSE](../../LICENSE) | 是 |
@@ -38,8 +41,8 @@
 
 ### 3.1 `linux-firmware-gaokun3`
 
-- **来源**：Windows Update FE3上面向Huawei设备产品GUID `{e1b94e53-0f20-5d01-abfc-cfb348544a31}`发布的更新`a606d559-eafb-4787-96f4-66dc75891849`（版本`200.0.10.0`，修订`1`）中的6个CAB，详见[pkgs/linux-firmware-gaokun3/README.md](../../pkgs/linux-firmware-gaokun3/README.md)。
-- **无法从源码构建的原因**：包含高通ADSP/CDSP/SLPI/GPU/视频协处理器签名固件、TrustZone指纹TA（`fingerpr.mbn`）及Goodix传感器二进制配置模板（`gaokun3-goodix-cfg.bin`），硬件签名校验要求使用厂商签名固件。
+- **来源**：Windows Update FE3上面向Huawei设备产品GUID `{e1b94e53-0f20-5d01-abfc-cfb348544a31}`发布的更新`a606d559-eafb-4787-96f4-66dc75891849`（版本`200.0.10.0`，修订`1`）中的7个CAB（含提取`RSCS.bin`的`qcsubsys_ext_scss8280.cab`与提取传感器JSON配置及SoC标识的`qcsensorsconfigqrd8280.cab`），详见[pkgs/linux-firmware-gaokun3/README.md](../../pkgs/linux-firmware-gaokun3/README.md)。
+- **无法从源码构建的原因**：包含高通ADSP/CDSP/SLPI/GPU/视频协处理器签名固件、SLPI传感器伴随数据（`RSCS.bin`及厂商板级传感器校准/寄存器配置）、TrustZone指纹TA（`fingerpr.mbn`）及Goodix传感器二进制配置模板（`gaokun3-goodix-cfg.bin`），硬件签名校验与SLPI注册表初始化依赖厂商原始文件。
 - **许可与缓存约束**：CAB内未附带公开再分发许可，因此明确标记为通用`lib.licenses.unfree`而非`unfreeRedistributable`。用户显式配置`allowUnfreePredicate`仅表示在本地获取与使用，不构成公开再分发或上传至公开二进制缓存的授权。
 - **下载脚本第三方声明**：`pkgs/linux-firmware-gaokun3/fetch-uup.py`的SOAP请求结构参考并移植自[matebook-e-go/UUPMediaCreator](https://github.com/matebook-e-go/UUPMediaCreator)（Copyright (c) Gustave Monce and Contributors，MIT许可），其完整MIT许可文本保留在[pkgs/linux-firmware-gaokun3/LICENSE.uup-media-creator](../../pkgs/linux-firmware-gaokun3/LICENSE.uup-media-creator)。
 

@@ -8,6 +8,12 @@ let
   firmwareOverride = "/run/gaokun3/firmware";
   nvmSource = "/run/current-system/firmware/qca/wcnhpnv21g.bin";
 
+  # 环境光与加速度计挂在SLPI协处理器上，由用户态hexagonrpcd提供配置文件，
+  # 再经libssc与iio-sensor-proxy桥接到D-Bus。整条链路随标准选项
+  # hardware.sensor.iio.enable开启或关闭。
+  sensorsEnabled = config.hardware.sensor.iio.enable;
+  sensorRoot = "${pkgs.linux-firmware-gaokun3}/share/gaokun3/hexagonrpcd-root";
+
   prepareBluetoothNvm = pkgs.writeShellApplication {
     name = "gaokun3-prepare-bluetooth-nvm";
     runtimeInputs = [
@@ -142,7 +148,9 @@ in
     "ath11k_pci"
     "lpasscc_sc8280xp"
     "snd-soc-sc8280xp"
-  ];
+  ]
+  # fastrpc在SLPI启动后才创建/dev/fastrpc-sdsp，显式加载以保证节点尽早出现。
+  ++ lib.optionals sensorsEnabled [ "fastrpc" ];
 
   # NixOS 的通用 initrd 模块集合包含本内核未提供的 PCI EHCI/OHCI/UHCI
   # 驱动，systemd initrd 的 TPM2 默认配置还会加入 tpm-tis 和 tpm-crb。
@@ -184,6 +192,24 @@ in
     pkgs.audioreach-topology-gaokun3
     pkgs.linux-firmware-gaokun3
   ];
+
+  # 自动亮度与自动旋转：默认开启标准的iio-sensor-proxy支持，并换用链接
+  # libssc-gaokun3的构建（附带SSC加速度计udev规则）。用户设置
+  # hardware.sensor.iio.enable = false即可关闭整条SLPI传感器链路。
+  # 内核态qcom_pd_mapper与QRTR名称服务已覆盖SC8280XP，无需用户态pd-mapper。
+  hardware.sensor.iio.enable = lib.mkDefault true;
+  hardware.sensor.iio.package = lib.mkDefault pkgs.iio-sensor-proxy-gaokun3;
+
+  users.users.fastrpc = lib.mkIf sensorsEnabled {
+    isSystemUser = true;
+    group = "fastrpc";
+    description = "Hexagon FastRPC file server";
+  };
+  users.groups.fastrpc = lib.mkIf sensorsEnabled { };
+
+  services.udev.extraRules = lib.mkIf sensorsEnabled ''
+    SUBSYSTEM=="misc", KERNEL=="fastrpc-*", OWNER="fastrpc", GROUP="fastrpc", MODE="0660"
+  '';
 
   # 板载扬声器和编解码器使用 gaokun3 专用 UCM2 配置。
   environment.sessionVariables.ALSA_CONFIG_UCM2 = "${pkgs.alsa-ucm-conf-gaokun3}";
@@ -292,6 +318,46 @@ in
         };
       };
     }
+
+    # hexagonrpcd以只读方式向SLPI提供传感器注册表、SoC标识和RSCS.bin。数据根目录
+    # 位于不可变的store中，服务因此无需可写状态目录。fastrpc节点在SLPI启动后才
+    # 出现，启动失败时由Restart重试。
+    # 与patch-nvm-bdaddr/gaokun3-load-hci-uart一致，关闭restartIfChanged并标记
+    # X-OnlyManualStart：已运行时switch不中断SLPI FastRPC反向隧道，从无传感器旧代
+    # 首次switch时也不会在udev尚未给/dev/fastrpc-sdsp赋权前拉起服务导致退出4；
+    # 正常开机仍由multi-user.target自动启动。
+    (lib.mkIf sensorsEnabled {
+      hexagonrpcd = {
+        description = "Hexagon DSP FastRPC file server for the SLPI sensors";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "local-fs.target" ];
+        before = [
+          "iio-sensor-proxy.service"
+          "shutdown.target"
+        ];
+        conflicts = [ "shutdown.target" ];
+        restartIfChanged = false;
+        unitConfig.X-OnlyManualStart = true;
+        serviceConfig = {
+          Type = "simple";
+          User = "fastrpc";
+          Group = "fastrpc";
+          ExecStart = "${lib.getExe pkgs.hexagonrpc-gaokun3} -f /dev/fastrpc-sdsp -d sdsp -s -R ${sensorRoot}";
+          Restart = "on-failure";
+          RestartSec = 5;
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          DevicePolicy = "closed";
+          DeviceAllow = [ "/dev/fastrpc-sdsp rw" ];
+        };
+      };
+
+      # 冷启动时SLPI注册物理传感器可能耗时约1分钟，延长Type=dbus服务的启动超时，
+      # 避免iio-sensor-proxy在完成传感器发现并声明D-Bus名称前被systemd超时终止。
+      iio-sensor-proxy.serviceConfig.TimeoutStartSec = lib.mkDefault 120;
+    })
 
     # gaokun3_fpcmd在libfprint中注册为虚拟设备，需要FP_GAOKUN3_FPCMD触发发现；
     # 同时放行指纹设备节点与TLMM GPIO控制器（f100000.pinctrl）供驱动控制。

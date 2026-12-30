@@ -100,6 +100,7 @@ TARGET_CABS = {
     "qcdx8280.cab": "12LUjTaej7Vs+cLPN+mdAcsO7yGQ6vNVFFvAeAmaR48=",
     "qctreeextoem8280.cab": "MgWer8MrwUZP0hmR5sETQmE3QW/9wnePym06P+kx0dg=",
     "gfspi.cab": "yr3U+e6EBFY1jlAsiHHyATzAQAQPfqdSqWVPAGwfFA0=",
+    "qcsensorsconfigqrd8280.cab": "x/83ZVgd21meh52vAsz8G1dJBy7SdaB3Lwx82jeugTE=",
 }
 
 

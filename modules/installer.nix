@@ -129,6 +129,10 @@ in
   # 官方最小安装器面向通用硬件，而本机精简内核不提供其中部分模块。
   boot.initrd.allowMissingModules = true;
 
+  # 安装环境不需要自动亮度与自动旋转；硬件profile默认开启的传感器栈在此关闭，
+  # 以免文本安装镜像拉入hexagonrpcd与iio-sensor-proxy。
+  hardware.sensor.iio.enable = lib.mkOverride 900 false;
+
   # 这些文件系统不是安装流程所需，固定内核也不提供对应模块。
   boot.supportedFilesystems.zfs = lib.mkForce false;
   boot.supportedFilesystems.cifs = lib.mkForce false;

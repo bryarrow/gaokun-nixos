@@ -13,7 +13,7 @@
 - 内核基于[gaokun3/linux](https://github.com/gaokun3/linux)固定的桌面内核提交构建。
 - 提供机型专用固件（`linux-firmware-gaokun3`）与独立BSD-3-Clause许可的AudioReach音频拓扑（`audioreach-topology-gaokun3`）。
 - 自带蓝牙NVM地址修补工具（`patch-nvm-bdaddr`）、Rust/GTK4触摸屏调参工具（`touchscreen-tuner`）与ALSA UCM2配置（`alsa-ucm-conf-gaokun3`）。
-- 提供基于[gaokun3/libfprint-gaokun](https://github.com/gaokun3/libfprint-gaokun)的指纹识别支持与基于[gaokun3/libcamera-gaokun](https://github.com/gaokun3/libcamera-gaokun)的高通CAMSS/IFE（`qcom-ife`）硬件ISP摄像头用户态栈。
+- 提供基于[gaokun3/libfprint-gaokun](https://github.com/gaokun3/libfprint-gaokun)的指纹识别支持、基于[gaokun3/libcamera-gaokun](https://github.com/gaokun3/libcamera-gaokun)的高通CAMSS/IFE（`qcom-ife`）硬件ISP摄像头用户态栈，以及基于SLPI/SSC的环境光与方向感应传感器用户态栈（`hexagonrpc-gaokun3`、`libssc-gaokun3`、`iio-sensor-proxy-gaokun3`）。
 - 提供基于`systemd-boot`的`aarch64-linux`安装镜像，以正确的内核、设备树和内核命令行启动设备。
 
 ## 快速开始
@@ -41,7 +41,7 @@
 }
 ```
 
-导入`gaokun3.nixosModules.gaokun3`后，内核、设备树、内核命令行、固件、initrd模块、音频UCM2、摄像头用户态栈和蓝牙NVM准备服务均会自动配置。硬件profile不选择也不配置启动器（`boot.loader.*`），启动器仍由用户配置决定。
+导入`gaokun3.nixosModules.gaokun3`后，内核、设备树、内核命令行、固件、initrd模块、音频UCM2、摄像头用户态栈、SLPI传感器栈和蓝牙NVM准备服务均会自动配置。硬件profile不选择也不配置启动器（`boot.loader.*`），启动器仍由用户配置决定。
 
 ### 注意事项
 
@@ -91,6 +91,7 @@ hardware.firmware = [
   pkgs.linux-firmware-gaokun3
 ];
 services.pipewire.package = pkgs.pipewire;
+hardware.sensor.iio.enable = false;
 environment.etc."libcamera/configuration.yaml".text = ''
   version: 1
 '';
@@ -123,6 +124,7 @@ modules = [
 - 前后摄像头成像与`libcamera-gaokun3`硬件ISP（`qcom-ife`）用户态栈（后置摄像头`s5k3l6`当前无法自动对焦，与上游`gaokun3/libcamera-gaokun`一致）
 - Goodix GDIX5125 / FocalTech FTE7001指纹识别（`libfprint-gaokun3`）
 - 高通IRIS硬件视频编解码
+- 基于SLPI/SSC的环境光传感器（TCS3701，自动亮度）与加速度计（SH3001，方向感应）用户态栈集成（`hexagonrpc-gaokun3`、`libssc-gaokun3`、`iio-sensor-proxy-gaokun3`，尚未上机实测）
 - 可选的EL2启动（`nixosModules.gaokun3-el2`，`systemd-boot`路径已实测支持KVM VHE硬件虚拟化、DSP预加载、音频、GPU/Iris硬编解码、指纹、Wi-Fi/蓝牙与`s2idle`休眠唤醒）
 
 已知未解决的问题（包括EL1 stage-2启动窗口偶发硬复位重启、背光恢复服务冷启动失败与后摄自动对焦）统一记录在[docs/TODO.md](docs/TODO.md)。
@@ -165,7 +167,7 @@ services.pipewire.enable = true;
 | --- | --- | --- |
 | `linux-gaokun3` | `GPL-2.0-only` | 基于固定gaokun3代码树构建的桌面内核。 |
 | `linuxPackages_gaokun3` | `GPL-2.0-only` | overlay暴露的内核包集合。 |
-| `linux-firmware-gaokun3` | `unfree` | 来自Windows Update的机型专用固件包（含DSP与指纹固件，不可公开再分发）。 |
+| `linux-firmware-gaokun3` | `unfree` | 来自Windows Update的机型专用固件包（含DSP、SLPI传感器数据与指纹固件，不可公开再分发）。 |
 | `audioreach-topology-gaokun3` | `BSD-3-Clause` | 来自`linux-firmware`的SC8280XP AudioReach音频拓扑（`LICENCE.linaro`）。 |
 | `alsa-ucm-conf-gaokun3` | `BSD-3-Clause`、`GPL-2.0-only` | 板载音频设备使用的ALSA UCM2配置。 |
 | `patch-nvm-bdaddr` | `GPL-2.0-only` | 逐机蓝牙NVM地址修补工具。 |
@@ -174,6 +176,9 @@ services.pipewire.enable = true;
 | `libcamera-gaokun3` | `LGPL-2.1-or-later`、`GPL-2.0-or-later`、`Apache-2.0` | 包含高通CAMSS/IFE（`qcom-ife`）硬件ISP管线的`libcamera`构建。 |
 | `pipewire-gaokun3` | `MIT` | 链接`libcamera-gaokun3`的PipeWire构建。 |
 | `wireplumber-gaokun3` | `MIT` | 链接`pipewire-gaokun3`的WirePlumber构建。 |
+| `hexagonrpc-gaokun3` | `GPL-3.0-only` | 附带SLPI路径CR剥离补丁的`hexagonrpc`构建。 |
+| `libssc-gaokun3` | `GPL-3.0-only` | 附带TCS3701连续光感与SLPI就绪重试补丁的`libssc`构建。 |
+| `iio-sensor-proxy-gaokun3` | `GPL-3.0` | 链接`libssc-gaokun3`并附带SSC加速度计udev规则的`iio-sensor-proxy`构建。 |
 | `tcblaunch-gaokun3` | `unfree` | 从Microsoft Public Symbol Server拉取的旧版微软签名`tcblaunch.exe`（不可公开再分发）。 |
 | `gaokun3-el2` | `GPL-2.0-only` | EL2启动使用的纯开源独立EFI应用stub及组装工具（`gaokun3-el2-wrap`）。 |
 | `gaokun3` | `GPL-2.0-only` | 默认入口说明包；`nix build`不带包名时使用。 |
@@ -202,6 +207,9 @@ flake同时暴露`overlays.default`、`nixosModules.gaokun3`、`nixosModules.gao
 │   ├── libcamera-gaokun3/     # 高通CAMSS/IFE（qcom-ife）摄像头库（libcamera）
 │   ├── pipewire-gaokun3/      # 链接libcamera-gaokun3的PipeWire构建
 │   ├── wireplumber-gaokun3/   # 链接pipewire-gaokun3的WirePlumber构建
+│   ├── hexagonrpc-gaokun3/    # 附带CR剥离补丁的SLPI FastRPC文件服务
+│   ├── libssc-gaokun3/        # 附带TCS3701/SLPI补丁的Qualcomm SSC库
+│   ├── iio-sensor-proxy-gaokun3/ # 链接libssc-gaokun3的传感器D-Bus代理与udev规则
 │   ├── tcblaunch-gaokun3/     # 微软签名旧版tcblaunch.exe（unfree）
 │   ├── gaokun3-el2/           # EL2独立EFI应用stub、单元测试与组装工具
 │   ├── installer-iso/         # aarch64-linux安装镜像构建入口
@@ -238,7 +246,7 @@ nix build .#linux-gaokun3
 nix run nixpkgs#lychee -- --offline --include-fragments --no-progress .
 ```
 
-`nix flake check`在`aarch64-linux`上评估flake接口、overlay和NixOS profile，并构建项目提供的全部包；在`x86_64-linux`上运行评估检查、EL2宿主单元测试和文档链接检查，不构建aarch64产物。当前检查项包括`eval`、`overlay`、`module-gaokun3`、`module-fprintd`、`module-overrides`、`module-gaokun3-el2`、`module-installer`、`gaokun3-el2-host-tests`、`documentation-links`，以及aarch64专用的`gaokun3-el2`、`initrd-modules`、`installer-wiring`、`libfprint-gaokun3`、`libcamera-gaokun3`、`touchscreen-tuner`与`package-builds`。
+`nix flake check`在`aarch64-linux`上评估flake接口、overlay和NixOS profile，并构建项目提供的全部包；在`x86_64-linux`上运行评估检查、EL2宿主单元测试和文档链接检查，不构建aarch64产物。当前检查项包括`eval`、`overlay`、`module-gaokun3`、`module-fprintd`、`module-overrides`、`module-gaokun3-el2`、`module-installer`、`gaokun3-el2-host-tests`、`documentation-links`，以及aarch64专用的`gaokun3-el2`、`initrd-modules`、`installer-wiring`、`libfprint-gaokun3`、`libcamera-gaokun3`、`sensors-stack`、`touchscreen-tuner`与`package-builds`。
 
 Linux内核、设备树和板级配置改动属于[gaokun3/linux](https://github.com/gaokun3/linux)；Nix打包、模块行为与发行版集成相关问题在本仓库处理。
 
@@ -265,7 +273,7 @@ Linux内核、设备树和板级配置改动属于[gaokun3/linux](https://github
 
 本仓库涉及的第三方开源代码与专有二进制文件各自保留其原有版权与许可条款，不受仓库整体许可证覆盖：
 
-- 第三方开源组件（如`linux-gaokun3`、`audioreach-topology-gaokun3`、`alsa-ucm-conf-gaokun3`、`libfprint-gaokun3`、`libcamera-gaokun3`、`gaokun3-el2`及`fetch-uup.py`引用的`UUPMediaCreator`）遵循各自上游许可证并随包或同目录保留许可文本；
+- 第三方开源组件（如`linux-gaokun3`、`audioreach-topology-gaokun3`、`alsa-ucm-conf-gaokun3`、`libfprint-gaokun3`、`libcamera-gaokun3`、`hexagonrpc-gaokun3`、`libssc-gaokun3`、`iio-sensor-proxy-gaokun3`、`gaokun3-el2`及`fetch-uup.py`引用的`UUPMediaCreator`）遵循各自上游许可证并随包或同目录保留许可文本；
 - 专有固件与签名组件（`linux-firmware-gaokun3`与`tcblaunch-gaokun3`）标记为`unfree`，仅允许用户在本地显式启用和构建，禁止公开再分发或上传至公开二进制缓存。
 
 各软件包的完整许可证边界与来源清单详见[docs/dev/licensing.md](docs/dev/licensing.md)。

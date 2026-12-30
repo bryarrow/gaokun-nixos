@@ -66,6 +66,14 @@
             inherit (self.packages.${system}) pipewire-gaokun3;
           };
 
+          hexagonrpc-gaokun3 = pkgs.callPackage ./pkgs/hexagonrpc-gaokun3 { };
+
+          libssc-gaokun3 = pkgs.callPackage ./pkgs/libssc-gaokun3 { };
+
+          iio-sensor-proxy-gaokun3 = pkgs.callPackage ./pkgs/iio-sensor-proxy-gaokun3 {
+            inherit (self.packages.${system}) libssc-gaokun3;
+          };
+
           tcblaunch-gaokun3 = pkgs.callPackage ./pkgs/tcblaunch-gaokun3 { };
 
           gaokun3-el2 = pkgs.callPackage ./pkgs/gaokun3-el2 { };

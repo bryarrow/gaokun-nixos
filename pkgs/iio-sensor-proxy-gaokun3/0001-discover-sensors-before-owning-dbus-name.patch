@@ -1,0 +1,159 @@
+From: Gaokun3 NixOS <gaokun3@users.noreply.github.com>
+Subject: [PATCH] Discover and open sensors before owning the D-Bus name
+
+With the libssc backend, synchronous sensor discovery and opening iterate
+the default GMainContext while waiting for SLPI/QRTR replies. Because
+bus_acquired_handler() already exports /net/hadess/SensorProxy before
+name_acquired_handler() finishes find_sensors() and driver_open(), D-Bus
+clients (such as gnome-shell, gsd-power, and monitor-sensor) connect
+during discovery, observe HasAccelerometer=false / HasAmbientLight=false,
+and call ClaimAccelerometer() / ClaimLight() while driver_type_exists() is
+still FALSE.
+
+Those early Claim*() calls insert the clients into data->clients[] without
+calling driver_set_polling(TRUE). Once driver_open() later completes,
+name_acquired_handler() never starts polling for already-registered
+clients, and every subsequent Claim*() sees g_hash_table_size(ht) >= 2 and
+returns immediately without starting polling, leaving LightLevel stuck at
+0.0 and AccelerometerOrientation stuck at "undefined".
+
+Discover and open sensors in setup_sensors() before calling setup_dbus()
+so /net/hadess/SensorProxy and the net.hadess.SensorProxy bus name are
+only exposed once all initial sensors are ready to be claimed.
+---
+--- a/src/iio-sensor-proxy.c
++++ b/src/iio-sensor-proxy.c
+@@ -706,12 +706,9 @@
+ 	exit (0);
+ }
+ 
+-static void
+-bus_acquired_handler (GDBusConnection *connection,
+-		      const gchar     *name,
+-		      gpointer         user_data)
++static gboolean
++setup_sensors (SensorData *data)
+ {
+-	SensorData *data = user_data;
+ 	const gchar * const subsystems[] = {
+ 		"iio",
+ 		"input",
+@@ -720,9 +717,46 @@
+ 		"misc",
+ #endif
+ 		NULL
+-    };
++	};
+ 	guint i;
+ 
++	data->client = g_udev_client_new (subsystems);
++
++	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
++		data->clients[i] = create_clients_hash_table ();
++		data->sensor_startup_dbus_invocations_delayed[i] = g_ptr_array_new ();
++	}
++
++	if (!find_sensors (data->client, data))
++		return FALSE;
++
++	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
++		SensorDevice *sensor_device;
++
++		if (!driver_type_exists (data, i))
++			continue;
++
++		sensor_device = driver_open (DRIVER_FOR_TYPE(i), UDEV_DEVICE_FOR_TYPE(i),
++					     driver_type_to_callback_func (data->drivers[i]->type), data);
++		if (!sensor_device) {
++			DRIVER_FOR_TYPE(i) = NULL;
++			g_clear_object (&UDEV_DEVICE_FOR_TYPE(i));
++			continue;
++		}
++
++		DEVICE_FOR_TYPE(i) = sensor_device;
++	}
++
++	return any_sensors_left (data);
++}
++
++static void
++bus_acquired_handler (GDBusConnection *connection,
++		      const gchar     *name,
++		      gpointer         user_data)
++{
++	SensorData *data = user_data;
++
+ 	g_dbus_connection_register_object (connection,
+ 					   SENSOR_PROXY_DBUS_PATH,
+ 					   data->introspection_data->interfaces[0],
+@@ -739,12 +773,6 @@
+ 					   NULL,
+ 					   NULL);
+ 
+-	/* Initialize DBus clients hash table before DBus is fully exposed */
+-	data->client = g_udev_client_new (subsystems);
+-
+-	for (guint i = 0; i < NUM_SENSOR_TYPES; i++)
+-		data->clients[i] = create_clients_hash_table ();
+-
+ 	data->connection = g_object_ref (connection);
+ }
+ 
+@@ -754,44 +782,12 @@
+ 		       gpointer         user_data)
+ {
+ 	SensorData *data = user_data;
+-	guint i;
+-
+-	if (!find_sensors (data->client, data))
+-		goto bail;
+ 
+ 	g_signal_connect (G_OBJECT (data->client), "uevent",
+ 			  G_CALLBACK (sensor_changes), data);
+ 
+-	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
+-		SensorDevice *sensor_device;
+-
+-		data->sensor_startup_dbus_invocations_delayed[i] = g_ptr_array_new ();
+-
+-		if (!driver_type_exists (data, i))
+-			continue;
+-
+-		sensor_device = driver_open (DRIVER_FOR_TYPE(i), UDEV_DEVICE_FOR_TYPE(i),
+-					     driver_type_to_callback_func (data->drivers[i]->type), data);
+-		if (!sensor_device) {
+-			DRIVER_FOR_TYPE(i) = NULL;
+-			g_clear_object (&UDEV_DEVICE_FOR_TYPE(i));
+-			continue;
+-		}
+-
+-		DEVICE_FOR_TYPE(i) = sensor_device;
+-	}
+-
+-	if (!any_sensors_left (data))
+-		goto bail;
+-
+ 	send_dbus_event (data, PROP_ALL);
+ 	send_dbus_event (data, PROP_ALL_COMPASS);
+-	return;
+-
+-bail:
+-	data->ret = 0;
+-	g_message ("No sensors or missing kernel drivers for the sensors. Exiting");
+-	g_main_loop_quit (data->loop);
+ }
+ 
+ static gboolean
+@@ -1170,6 +1166,12 @@
+ 	data->previous_tilt = TILT_UNDEFINED;
+ 	data->uses_lux = TRUE;
+ 
++	if (!setup_sensors (data)) {
++		g_message ("No sensors or missing kernel drivers for the sensors. Exiting");
++		free_sensor_data (data);
++		return 0;
++	}
++
+ 	/* Set up D-Bus */
+ 	setup_dbus (data, replace);
+ 

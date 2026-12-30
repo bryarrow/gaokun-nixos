@@ -13,7 +13,7 @@ This repository provides NixOS support for the Huawei MateBook E Go 2023 (codena
 - Builds the kernel from pinned desktop commits of [gaokun3/linux](https://github.com/gaokun3/linux).
 - Provides model-specific firmware (`linux-firmware-gaokun3`) and a separately licensed BSD-3-Clause AudioReach audio topology (`audioreach-topology-gaokun3`).
 - Includes a per-device Bluetooth NVM address patcher (`patch-nvm-bdaddr`), a Rust/GTK4 touchscreen parameter tuner (`touchscreen-tuner`), and ALSA UCM2 configuration (`alsa-ucm-conf-gaokun3`).
-- Provides fingerprint support based on [gaokun3/libfprint-gaokun](https://github.com/gaokun3/libfprint-gaokun) and a Qualcomm CAMSS/IFE (`qcom-ife`) hardware ISP camera stack based on [gaokun3/libcamera-gaokun](https://github.com/gaokun3/libcamera-gaokun).
+- Provides fingerprint support based on [gaokun3/libfprint-gaokun](https://github.com/gaokun3/libfprint-gaokun), a Qualcomm CAMSS/IFE (`qcom-ife`) hardware ISP camera stack based on [gaokun3/libcamera-gaokun](https://github.com/gaokun3/libcamera-gaokun), and an SLPI/SSC ambient light and orientation sensor stack (`hexagonrpc-gaokun3`, `libssc-gaokun3`, `iio-sensor-proxy-gaokun3`).
 - Provides an `aarch64-linux` `systemd-boot` installation image configured with the required kernel, device tree, and kernel command line.
 
 ## Quick Start
@@ -41,7 +41,7 @@ Add this repository as a flake input and import the base hardware profile:
 }
 ```
 
-Importing `gaokun3.nixosModules.gaokun3` automatically configures the kernel, device tree, kernel command line, firmware, initrd modules, ALSA UCM2, camera userspace stack, and Bluetooth NVM preparation services. The hardware profiles never configure `boot.loader.*`; boot manager selection remains in your system configuration.
+Importing `gaokun3.nixosModules.gaokun3` automatically configures the kernel, device tree, kernel command line, firmware, initrd modules, ALSA UCM2, camera userspace stack, SLPI sensor stack, and Bluetooth NVM preparation services. The hardware profiles never configure `boot.loader.*`; boot manager selection remains in your system configuration.
 
 ### Notes
 
@@ -91,6 +91,7 @@ hardware.firmware = [
   pkgs.linux-firmware-gaokun3
 ];
 services.pipewire.package = pkgs.pipewire;
+hardware.sensor.iio.enable = false;
 environment.etc."libcamera/configuration.yaml".text = ''
   version: 1
 '';
@@ -123,6 +124,7 @@ Core hardware functionality on EL1 has been verified on device:
 - Front and rear cameras with the `libcamera-gaokun3` hardware ISP (`qcom-ife`) stack (rear `s5k3l6` autofocus is currently unavailable, matching upstream `gaokun3/libcamera-gaokun`)
 - Goodix GDIX5125 / FocalTech FTE7001 fingerprint reader (`libfprint-gaokun3`)
 - Qualcomm IRIS hardware video encode/decode
+- SLPI/SSC ambient light (TCS3701, auto-brightness) and accelerometer (SH3001, orientation) userspace stack (`hexagonrpc-gaokun3`, `libssc-gaokun3`, `iio-sensor-proxy-gaokun3`; not yet verified on hardware)
 - Optional EL2 boot (`nixosModules.gaokun3-el2`; verified with `systemd-boot` for KVM VHE hardware virtualization, DSP preload, audio, GPU/Iris codec, fingerprint, Wi-Fi/Bluetooth, and `s2idle` suspend/resume)
 
 Open issues (including occasional EL1 stage-2 hard resets during boot, cold-boot backlight restore failure, and rear camera autofocus) are tracked in [docs/TODO.md](docs/TODO.md).
@@ -165,7 +167,7 @@ This repository does not maintain a kernel patch queue. [pkgs/linux-gaokun3/pins
 | --- | --- | --- |
 | `linux-gaokun3` | `GPL-2.0-only` | Desktop kernel built from a pinned `gaokun3/linux` tree. |
 | `linuxPackages_gaokun3` | `GPL-2.0-only` | Kernel package set exposed via `overlays.default`. |
-| `linux-firmware-gaokun3` | `unfree` | Model-specific firmware fetched from Windows Update (DSP and fingerprint firmware; non-redistributable). |
+| `linux-firmware-gaokun3` | `unfree` | Model-specific firmware fetched from Windows Update (DSP, SLPI sensor data, and fingerprint firmware; non-redistributable). |
 | `audioreach-topology-gaokun3` | `BSD-3-Clause` | SC8280XP AudioReach audio topology from `linux-firmware` (`LICENCE.linaro`). |
 | `alsa-ucm-conf-gaokun3` | `BSD-3-Clause`, `GPL-2.0-only` | ALSA UCM2 configuration for onboard audio. |
 | `patch-nvm-bdaddr` | `GPL-2.0-only` | Per-device QCA WCN6855 Bluetooth NVM address patcher. |
@@ -174,6 +176,9 @@ This repository does not maintain a kernel patch queue. [pkgs/linux-gaokun3/pins
 | `libcamera-gaokun3` | `LGPL-2.1-or-later`, `GPL-2.0-or-later`, `Apache-2.0` | `libcamera` build with the Qualcomm CAMSS/IFE (`qcom-ife`) hardware ISP pipeline. |
 | `pipewire-gaokun3` | `MIT` | PipeWire build linked against `libcamera-gaokun3`. |
 | `wireplumber-gaokun3` | `MIT` | WirePlumber build linked against `pipewire-gaokun3`. |
+| `hexagonrpc-gaokun3` | `GPL-3.0-only` | `hexagonrpc` build with the SLPI path CR-stripping patch. |
+| `libssc-gaokun3` | `GPL-3.0-only` | `libssc` build with TCS3701 continuous ambient light and SLPI retry patches. |
+| `iio-sensor-proxy-gaokun3` | `GPL-3.0` | `iio-sensor-proxy` build linked against `libssc-gaokun3` with the SSC accelerometer udev rule. |
 | `tcblaunch-gaokun3` | `unfree` | Microsoft-signed `tcblaunch.exe` fetched from the Microsoft Public Symbol Server (non-redistributable). |
 | `gaokun3-el2` | `GPL-2.0-only` | Open-source standalone EL2 EFI application stub and wrapper tool (`gaokun3-el2-wrap`). |
 | `gaokun3` | `GPL-2.0-only` | Default documentation stub package used by bare `nix build`. |
@@ -202,6 +207,9 @@ The flake also exposes `overlays.default`, `nixosModules.gaokun3`, `nixosModules
 │   ├── libcamera-gaokun3/     # Camera library with Qualcomm CAMSS/IFE (qcom-ife) ISP
 │   ├── pipewire-gaokun3/      # PipeWire linked against libcamera-gaokun3
 │   ├── wireplumber-gaokun3/   # WirePlumber linked against pipewire-gaokun3
+│   ├── hexagonrpc-gaokun3/    # SLPI FastRPC file server with CR-stripping patch
+│   ├── libssc-gaokun3/        # Qualcomm SSC library with TCS3701/SLPI patches
+│   ├── iio-sensor-proxy-gaokun3/ # Sensor D-Bus proxy linked against libssc-gaokun3 and udev rule
 │   ├── tcblaunch-gaokun3/     # Microsoft-signed legacy tcblaunch.exe (unfree)
 │   ├── gaokun3-el2/           # Standalone EL2 EFI application stub, host tests, and wrapper
 │   ├── installer-iso/         # aarch64-linux installation ISO entry point
@@ -238,7 +246,7 @@ nix build .#linux-gaokun3
 nix run nixpkgs#lychee -- --offline --include-fragments --no-progress .
 ```
 
-On `aarch64-linux`, `nix flake check` evaluates flake outputs, overlay, and NixOS profiles and builds all packages; on `x86_64-linux`, it runs evaluation checks, EL2 host unit tests, and documentation link checks without building aarch64 artifacts. Current checks include `eval`, `overlay`, `module-gaokun3`, `module-fprintd`, `module-overrides`, `module-gaokun3-el2`, `module-installer`, `gaokun3-el2-host-tests`, `documentation-links`, plus `aarch64-linux`-only `gaokun3-el2`, `initrd-modules`, `installer-wiring`, `libfprint-gaokun3`, `libcamera-gaokun3`, `touchscreen-tuner`, and `package-builds`.
+On `aarch64-linux`, `nix flake check` evaluates flake outputs, overlay, and NixOS profiles and builds all packages; on `x86_64-linux`, it runs evaluation checks, EL2 host unit tests, and documentation link checks without building aarch64 artifacts. Current checks include `eval`, `overlay`, `module-gaokun3`, `module-fprintd`, `module-overrides`, `module-gaokun3-el2`, `module-installer`, `gaokun3-el2-host-tests`, `documentation-links`, plus `aarch64-linux`-only `gaokun3-el2`, `initrd-modules`, `installer-wiring`, `libfprint-gaokun3`, `libcamera-gaokun3`, `sensors-stack`, `touchscreen-tuner`, and `package-builds`.
 
 Linux kernel, device tree, and board support changes belong in [gaokun3/linux](https://github.com/gaokun3/linux). Nix packaging, module behavior, and distribution integration are handled in this repository.
 
@@ -265,7 +273,7 @@ Original code in this repository (including Nix expressions, NixOS hardware prof
 
 Third-party open-source components and proprietary binaries retain their own copyrights and license terms and are not covered by the repository-level license:
 
-- Third-party open-source packages (`linux-gaokun3`, `audioreach-topology-gaokun3`, `alsa-ucm-conf-gaokun3`, `libfprint-gaokun3`, `libcamera-gaokun3`, `gaokun3-el2`, and the `UUPMediaCreator`-derived SOAP requests in `fetch-uup.py`) follow their respective upstream licenses, with license texts preserved alongside the sources or packages.
+- Third-party open-source packages (`linux-gaokun3`, `audioreach-topology-gaokun3`, `alsa-ucm-conf-gaokun3`, `libfprint-gaokun3`, `libcamera-gaokun3`, `hexagonrpc-gaokun3`, `libssc-gaokun3`, `iio-sensor-proxy-gaokun3`, `gaokun3-el2`, and the `UUPMediaCreator`-derived SOAP requests in `fetch-uup.py`) follow their respective upstream licenses, with license texts preserved alongside the sources or packages.
 - Proprietary firmware and signed binaries (`linux-firmware-gaokun3` and `tcblaunch-gaokun3`) are marked `unfree`; they may only be enabled and built locally by the user and must not be publicly redistributed or uploaded to public binary caches.
 
 For the complete per-package license and provenance matrix, see [docs/dev/licensing.md](docs/dev/licensing.md).

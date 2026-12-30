@@ -1,0 +1,571 @@
+Subject: [PATCH] ssc: use async open/close in set_polling and guard NULL GError
+
+Calling libssc *_open_sync() / *_close_sync() from DBus method handlers
+re-enters g_main_context_default() while waiting for SLPI replies,
+allowing concurrent Claim/Release calls to nest and cancel each other
+(and letting stale outer errors clear a newer measurement_id).
+
+Switch SSC drivers' set_polling() to libssc's asynchronous *_open() /
+*_close() APIs with a sequence counter and GCancellable, and guard
+all error->message dereferences against NULL GError.
+---
+--- a/src/drv-ssc-accel.c
++++ b/src/drv-ssc-accel.c
+@@ -22,6 +22,8 @@
+ typedef struct DrvData {
+ 	SSCSensorAccelerometer *sensor;
+ 	gulong measurement_id;
++	GCancellable *cancellable;
++	guint64 polling_seq;
+ 	AccelVec3 *mount_matrix;
+ 	AccelLocation location;
+ 	AccelScale scale;
+@@ -82,9 +84,10 @@
+ 	sensor_device->priv = g_new0 (DrvData, 1);
+ 
+ 	drv_data = (DrvData *) sensor_device->priv;
++	drv_data->cancellable = g_cancellable_new ();
+ 	drv_data->sensor = ssc_sensor_accelerometer_new_sync (NULL, &error);
+ 	if (!drv_data->sensor)
+-		g_warning ("Creating SSC accelerometer sensor failed: %s", error->message);
++		g_warning ("Creating SSC accelerometer sensor failed: %s", error ? error->message : "unknown error");
+ 	else
+ 		g_object_get (drv_data->sensor,
+ 		              SSC_SENSOR_NAME, &sensor_device->name,
+@@ -98,35 +101,96 @@
+ 	return sensor_device;
+ }
+ 
++typedef struct {
++	SensorDevice *sensor_device;
++	GCancellable *cancellable;
++	guint64 seq;
++} PollingOpCtx;
++
++static void
++polling_op_ctx_free (PollingOpCtx *ctx)
++{
++	g_clear_object (&ctx->cancellable);
++	g_free (ctx);
++}
++
++static void
++accelerometer_open_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
++{
++	PollingOpCtx *ctx = user_data;
++	g_autoptr(GError) error = NULL;
++	gboolean ok;
++
++	ok = ssc_sensor_accelerometer_open_finish (SSC_SENSOR_ACCELEROMETER (source_object), res, &error);
++	if (!g_cancellable_is_cancelled (ctx->cancellable)) {
++		DrvData *drv_data = (DrvData *) ctx->sensor_device->priv;
++		if (!ok && ctx->seq == drv_data->polling_seq) {
++			if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++				g_warning ("Opening SSC accelerometer sensor failed: %s", error ? error->message : "unknown error");
++			g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
++		}
++	}
++
++	polling_op_ctx_free (ctx);
++}
++
++static void
++accelerometer_close_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
++{
++	PollingOpCtx *ctx = user_data;
++	g_autoptr(GError) error = NULL;
++	gboolean ok;
++
++	ok = ssc_sensor_accelerometer_close_finish (SSC_SENSOR_ACCELEROMETER (source_object), res, &error);
++	if (!g_cancellable_is_cancelled (ctx->cancellable) && !ok &&
++	    !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++		g_warning ("Closing SSC accelerometer sensor failed: %s", error ? error->message : "unknown error");
++
++	polling_op_ctx_free (ctx);
++}
++
+ static void
+ ssc_accelerometer_set_polling (SensorDevice *sensor_device, gboolean state)
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+-	g_autoptr(GError) error = NULL;
++	PollingOpCtx *ctx;
++
++	if (!drv_data->sensor)
++		return;
++
+ 	if (state) {
+ 		if (drv_data->measurement_id)
+ 			return;
+ 
++		drv_data->polling_seq++;
+ 		/* Start listening for measurements */
+ 		drv_data->measurement_id = g_signal_connect (drv_data->sensor,
+ 					                     "measurement",
+ 							     G_CALLBACK (measurement_cb),
+ 							     sensor_device);
+-		/* Enable sensor */
+-		if (!ssc_sensor_accelerometer_open_sync (drv_data->sensor, NULL, &error)) {
+-			g_warning ("Opening SSC accelerometer sensor failed: %s", error->message);
+-			return;
+-		}
++
++		ctx = g_new0 (PollingOpCtx, 1);
++		ctx->sensor_device = sensor_device;
++		ctx->cancellable = g_object_ref (drv_data->cancellable);
++		ctx->seq = drv_data->polling_seq;
++
++		/* Enable sensor asynchronously to avoid re-entering the main loop */
++		ssc_sensor_accelerometer_open (drv_data->sensor, drv_data->cancellable, accelerometer_open_cb, ctx);
+ 	} else {
+ 		if (!drv_data->measurement_id)
+ 			return;
+ 
++		drv_data->polling_seq++;
+ 		/* Stop listening for measurements */
+ 		g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 
+-		/* Disable sensor */
+-		if (!ssc_sensor_accelerometer_close_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Closing SSC accelerometer sensor failed: %s", error->message);
++		ctx = g_new0 (PollingOpCtx, 1);
++		ctx->sensor_device = sensor_device;
++		ctx->cancellable = g_object_ref (drv_data->cancellable);
++		ctx->seq = drv_data->polling_seq;
++
++		/* Disable sensor asynchronously */
++		ssc_sensor_accelerometer_close (drv_data->sensor, drv_data->cancellable, accelerometer_close_cb, ctx);
+ 	}
+ }
+ 
+@@ -136,6 +200,11 @@
+ 	g_autoptr(GError) error = NULL;
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+ 
++	if (drv_data->cancellable) {
++		g_cancellable_cancel (drv_data->cancellable);
++		g_clear_object (&drv_data->cancellable);
++	}
++	g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 	g_clear_object (&drv_data->sensor);
+ 	g_clear_pointer (&drv_data->mount_matrix, g_free);
+ 	g_clear_pointer (&sensor_device->priv, g_free);
+--- a/src/drv-ssc-compass.c
++++ b/src/drv-ssc-compass.c
+@@ -21,6 +21,8 @@
+ typedef struct DrvData {
+ 	SSCSensorCompass *sensor;
+ 	gulong measurement_id;
++	GCancellable *cancellable;
++	guint64 polling_seq;
+ } DrvData;
+ 
+ static gboolean
+@@ -66,9 +68,10 @@
+ 	sensor_device->priv = g_new0 (DrvData, 1);
+ 
+ 	drv_data = (DrvData *) sensor_device->priv;
++	drv_data->cancellable = g_cancellable_new ();
+ 	drv_data->sensor = ssc_sensor_compass_new_sync (NULL, &error);
+ 	if (!drv_data->sensor)
+-		g_warning ("Creating SSC compass sensor failed: %s", error->message);
++		g_warning ("Creating SSC compass sensor failed: %s", error ? error->message : "unknown error");
+ 	else {
+ 	  g_object_get (drv_data->sensor,
+ 			SSC_SENSOR_NAME, &sensor_device->name,
+@@ -78,34 +81,96 @@
+ 	return sensor_device;
+ }
+ 
++typedef struct {
++	SensorDevice *sensor_device;
++	GCancellable *cancellable;
++	guint64 seq;
++} PollingOpCtx;
++
++static void
++polling_op_ctx_free (PollingOpCtx *ctx)
++{
++	g_clear_object (&ctx->cancellable);
++	g_free (ctx);
++}
++
++static void
++compass_open_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
++{
++	PollingOpCtx *ctx = user_data;
++	g_autoptr(GError) error = NULL;
++	gboolean ok;
++
++	ok = ssc_sensor_compass_open_finish (SSC_SENSOR_COMPASS (source_object), res, &error);
++	if (!g_cancellable_is_cancelled (ctx->cancellable)) {
++		DrvData *drv_data = (DrvData *) ctx->sensor_device->priv;
++		if (!ok && ctx->seq == drv_data->polling_seq) {
++			if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++				g_warning ("Opening SSC compass sensor failed: %s", error ? error->message : "unknown error");
++			g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
++		}
++	}
++
++	polling_op_ctx_free (ctx);
++}
++
++static void
++compass_close_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
++{
++	PollingOpCtx *ctx = user_data;
++	g_autoptr(GError) error = NULL;
++	gboolean ok;
++
++	ok = ssc_sensor_compass_close_finish (SSC_SENSOR_COMPASS (source_object), res, &error);
++	if (!g_cancellable_is_cancelled (ctx->cancellable) && !ok &&
++	    !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++		g_warning ("Closing SSC compass sensor failed: %s", error ? error->message : "unknown error");
++
++	polling_op_ctx_free (ctx);
++}
++
+ static void
+ ssc_compass_set_polling (SensorDevice *sensor_device, gboolean state)
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+-	g_autoptr(GError) error = NULL;
++	PollingOpCtx *ctx;
++
++	if (!drv_data->sensor)
++		return;
+ 
+ 	if (state) {
+ 		if (drv_data->measurement_id)
+ 			return;
++
++		drv_data->polling_seq++;
+ 		/* Start listening for measurements */
+ 		drv_data->measurement_id = g_signal_connect (drv_data->sensor,
+ 					                     "measurement",
+ 							     G_CALLBACK (measurement_cb),
+ 							     sensor_device);
+ 
+-		/* Enable sensor */
+-		if (!ssc_sensor_compass_open_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Opening SSC compass sensor failed: %s", error->message);
++		ctx = g_new0 (PollingOpCtx, 1);
++		ctx->sensor_device = sensor_device;
++		ctx->cancellable = g_object_ref (drv_data->cancellable);
++		ctx->seq = drv_data->polling_seq;
++
++		/* Enable sensor asynchronously to avoid re-entering the main loop */
++		ssc_sensor_compass_open (drv_data->sensor, drv_data->cancellable, compass_open_cb, ctx);
+ 	} else {
+ 		if (!drv_data->measurement_id)
+ 			return;
+ 
++		drv_data->polling_seq++;
+ 		/* Stop listening for measurements */
+ 		g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 
+-		/* Disable sensor */
+-		if (!ssc_sensor_compass_close_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Closing SSC compass sensor failed: %s", error->message);
++		ctx = g_new0 (PollingOpCtx, 1);
++		ctx->sensor_device = sensor_device;
++		ctx->cancellable = g_object_ref (drv_data->cancellable);
++		ctx->seq = drv_data->polling_seq;
++
++		/* Disable sensor asynchronously */
++		ssc_sensor_compass_close (drv_data->sensor, drv_data->cancellable, compass_close_cb, ctx);
+ 	}
+ }
+ 
+@@ -114,6 +179,11 @@
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+ 
++	if (drv_data->cancellable) {
++		g_cancellable_cancel (drv_data->cancellable);
++		g_clear_object (&drv_data->cancellable);
++	}
++	g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 	g_clear_object (&drv_data->sensor);
+ 	g_clear_pointer (&sensor_device->name, g_free);
+ 	g_clear_pointer (&sensor_device->priv, g_free);
+--- a/src/drv-ssc-light.c
++++ b/src/drv-ssc-light.c
+@@ -21,6 +21,8 @@
+ typedef struct DrvData {
+ 	SSCSensorLight *sensor;
+ 	gulong measurement_id;
++	GCancellable *cancellable;
++	guint64 polling_seq;
+ } DrvData;
+ 
+ static gboolean
+@@ -66,9 +68,10 @@
+ 	sensor_device->priv = g_new0 (DrvData, 1);
+ 
+ 	drv_data = (DrvData *) sensor_device->priv;
++	drv_data->cancellable = g_cancellable_new ();
+ 	drv_data->sensor = ssc_sensor_light_new_sync (NULL, &error);
+ 	if (!drv_data->sensor)
+-		g_warning ("Creating SSC light sensor failed: %s", error->message);
++		g_warning ("Creating SSC light sensor failed: %s", error ? error->message : "unknown error");
+ 	else
+ 		g_object_get (drv_data->sensor,
+ 		              SSC_SENSOR_NAME, &sensor_device->name,
+@@ -77,32 +80,96 @@
+ 	return sensor_device;
+ }
+ 
++typedef struct {
++	SensorDevice *sensor_device;
++	GCancellable *cancellable;
++	guint64 seq;
++} PollingOpCtx;
++
++static void
++polling_op_ctx_free (PollingOpCtx *ctx)
++{
++	g_clear_object (&ctx->cancellable);
++	g_free (ctx);
++}
++
++static void
++light_open_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
++{
++	PollingOpCtx *ctx = user_data;
++	g_autoptr(GError) error = NULL;
++	gboolean ok;
++
++	ok = ssc_sensor_light_open_finish (SSC_SENSOR_LIGHT (source_object), res, &error);
++	if (!g_cancellable_is_cancelled (ctx->cancellable)) {
++		DrvData *drv_data = (DrvData *) ctx->sensor_device->priv;
++		if (!ok && ctx->seq == drv_data->polling_seq) {
++			if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++				g_warning ("Opening SSC light sensor failed: %s", error ? error->message : "unknown error");
++			g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
++		}
++	}
++
++	polling_op_ctx_free (ctx);
++}
++
++static void
++light_close_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
++{
++	PollingOpCtx *ctx = user_data;
++	g_autoptr(GError) error = NULL;
++	gboolean ok;
++
++	ok = ssc_sensor_light_close_finish (SSC_SENSOR_LIGHT (source_object), res, &error);
++	if (!g_cancellable_is_cancelled (ctx->cancellable) && !ok &&
++	    !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++		g_warning ("Closing SSC light sensor failed: %s", error ? error->message : "unknown error");
++
++	polling_op_ctx_free (ctx);
++}
++
+ static void
+ ssc_light_set_polling (SensorDevice *sensor_device, gboolean state)
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+-	g_autoptr (GError) error = NULL;
++	PollingOpCtx *ctx;
++
++	if (!drv_data->sensor)
++		return;
++
+ 	if (state) {
+ 		if (drv_data->measurement_id)
+ 			return;
++
++		drv_data->polling_seq++;
+ 		/* Start listening for measurements */
+ 		drv_data->measurement_id = g_signal_connect (drv_data->sensor,
+ 					                     "measurement",
+ 							     G_CALLBACK (measurement_cb),
+ 							     sensor_device);
+-		/* Enable sensor */
+-		if (!ssc_sensor_light_open_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Opening SSC light sensor failed: %s", error->message);
++
++		ctx = g_new0 (PollingOpCtx, 1);
++		ctx->sensor_device = sensor_device;
++		ctx->cancellable = g_object_ref (drv_data->cancellable);
++		ctx->seq = drv_data->polling_seq;
++
++		/* Enable sensor asynchronously to avoid re-entering the main loop */
++		ssc_sensor_light_open (drv_data->sensor, drv_data->cancellable, light_open_cb, ctx);
+ 	} else {
+ 		if (!drv_data->measurement_id)
+ 			return;
+ 
++		drv_data->polling_seq++;
+ 		/* Stop listening for measurements */
+ 		g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 
+-		/* Disable sensor */
+-		if (!ssc_sensor_light_close_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Closing SSC light sensor failed: %s", error->message);
++		ctx = g_new0 (PollingOpCtx, 1);
++		ctx->sensor_device = sensor_device;
++		ctx->cancellable = g_object_ref (drv_data->cancellable);
++		ctx->seq = drv_data->polling_seq;
++
++		/* Disable sensor asynchronously */
++		ssc_sensor_light_close (drv_data->sensor, drv_data->cancellable, light_close_cb, ctx);
+ 	}
+ }
+ 
+@@ -112,6 +179,11 @@
+ 	g_autoptr(GError) error = NULL;
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+ 
++	if (drv_data->cancellable) {
++		g_cancellable_cancel (drv_data->cancellable);
++		g_clear_object (&drv_data->cancellable);
++	}
++	g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 	g_clear_object (&drv_data->sensor);
+ 	g_clear_pointer (&sensor_device->priv, g_free);
+ 	g_free (sensor_device);
+--- a/src/drv-ssc-proximity.c
++++ b/src/drv-ssc-proximity.c
+@@ -21,6 +21,8 @@
+ typedef struct DrvData {
+ 	SSCSensorProximity *sensor;
+ 	gulong measurement_id;
++	GCancellable *cancellable;
++	guint64 polling_seq;
+ } DrvData;
+ 
+ static gboolean
+@@ -68,9 +70,10 @@
+ 	sensor_device = g_new0 (SensorDevice, 1);
+ 	sensor_device->priv = g_new0 (DrvData, 1);
+ 	drv_data = (DrvData *) sensor_device->priv;
++	drv_data->cancellable = g_cancellable_new ();
+ 	drv_data->sensor = ssc_sensor_proximity_new_sync (NULL, &error);
+ 	if (!drv_data->sensor)
+-		g_warning ("Creating SSC proximity sensor failed: %s", error->message);
++		g_warning ("Creating SSC proximity sensor failed: %s", error ? error->message : "unknown error");
+ 	else
+ 		g_object_get (drv_data->sensor,
+ 		              SSC_SENSOR_NAME, &sensor_device->name,
+@@ -79,33 +82,96 @@
+ 	return sensor_device;
+ }
+ 
++typedef struct {
++	SensorDevice *sensor_device;
++	GCancellable *cancellable;
++	guint64 seq;
++} PollingOpCtx;
++
++static void
++polling_op_ctx_free (PollingOpCtx *ctx)
++{
++	g_clear_object (&ctx->cancellable);
++	g_free (ctx);
++}
++
++static void
++proximity_open_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
++{
++	PollingOpCtx *ctx = user_data;
++	g_autoptr(GError) error = NULL;
++	gboolean ok;
++
++	ok = ssc_sensor_proximity_open_finish (SSC_SENSOR_PROXIMITY (source_object), res, &error);
++	if (!g_cancellable_is_cancelled (ctx->cancellable)) {
++		DrvData *drv_data = (DrvData *) ctx->sensor_device->priv;
++		if (!ok && ctx->seq == drv_data->polling_seq) {
++			if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++				g_warning ("Opening SSC proximity sensor failed: %s", error ? error->message : "unknown error");
++			g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
++		}
++	}
++
++	polling_op_ctx_free (ctx);
++}
++
++static void
++proximity_close_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
++{
++	PollingOpCtx *ctx = user_data;
++	g_autoptr(GError) error = NULL;
++	gboolean ok;
++
++	ok = ssc_sensor_proximity_close_finish (SSC_SENSOR_PROXIMITY (source_object), res, &error);
++	if (!g_cancellable_is_cancelled (ctx->cancellable) && !ok &&
++	    !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++		g_warning ("Closing SSC proximity sensor failed: %s", error ? error->message : "unknown error");
++
++	polling_op_ctx_free (ctx);
++}
++
+ static void
+ ssc_proximity_set_polling (SensorDevice *sensor_device, gboolean state)
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+-	g_autoptr(GError) error = NULL;
++	PollingOpCtx *ctx;
++
++	if (!drv_data->sensor)
++		return;
++
+ 	if (state) {
+ 		if (drv_data->measurement_id)
+ 			return;
++
++		drv_data->polling_seq++;
+ 		/* Start listening for measurements */
+ 		drv_data->measurement_id = g_signal_connect (drv_data->sensor,
+ 					                     "measurement",
+ 							     G_CALLBACK (measurement_cb),
+ 							     sensor_device);
+ 
+-		/* Enable sensor */
+-		if (!ssc_sensor_proximity_open_sync (drv_data->sensor, NULL, &error)) {
+-			g_warning ("Opening SSC proximity sensor failed: %s", error ? error->message : "UNKNOWN");
+-			return;
+-		}
++		ctx = g_new0 (PollingOpCtx, 1);
++		ctx->sensor_device = sensor_device;
++		ctx->cancellable = g_object_ref (drv_data->cancellable);
++		ctx->seq = drv_data->polling_seq;
++
++		/* Enable sensor asynchronously to avoid re-entering the main loop */
++		ssc_sensor_proximity_open (drv_data->sensor, drv_data->cancellable, proximity_open_cb, ctx);
+ 	} else {
+ 		if (!drv_data->measurement_id)
+ 			return;
++
++		drv_data->polling_seq++;
+ 		/* Stop listening for measurements */
+ 		g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+-		/* Disable sensor */
+-		if (!ssc_sensor_proximity_close_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Closing SSC proximity sensor failed: %s", error->message);
++
++		ctx = g_new0 (PollingOpCtx, 1);
++		ctx->sensor_device = sensor_device;
++		ctx->cancellable = g_object_ref (drv_data->cancellable);
++		ctx->seq = drv_data->polling_seq;
++
++		/* Disable sensor asynchronously */
++		ssc_sensor_proximity_close (drv_data->sensor, drv_data->cancellable, proximity_close_cb, ctx);
+ 	}
+ }
+ 
+@@ -114,6 +180,11 @@
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+ 
++	if (drv_data->cancellable) {
++		g_cancellable_cancel (drv_data->cancellable);
++		g_clear_object (&drv_data->cancellable);
++	}
++	g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 	g_clear_object (&drv_data->sensor);
+ 	g_clear_pointer (&sensor_device->priv, g_free);
+ 	g_free (sensor_device);

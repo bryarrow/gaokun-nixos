@@ -1,0 +1,6 @@
+# Enable Qualcomm SSC accelerometer on SC8280XP SDSP and set the panel mount matrix.
+# Upstream Debian/Ubuntu 80-iio-sensor-proxy.rules only sets ssc-light and ssc-compass.
+# Firmware reports an all-zero mount matrix (falling back to identity), where normal
+# landscape holding reads around (+9.0, 0, +4.0) m/s² on gaokun3; iio-sensor-proxy
+# expects gravity along -Y for "normal" orientation.
+SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp*", ENV{IIO_SENSOR_PROXY_TYPE}+="ssc-accel", ENV{ACCEL_MOUNT_MATRIX}="0,1,0;-1,0,0;0,0,1"

@@ -10,8 +10,11 @@ let
   isAarch64 = system == "aarch64-linux";
   installerExcludedPackages = [
     "gaokun3-el2"
+    "hexagonrpc-gaokun3"
+    "iio-sensor-proxy-gaokun3"
     "libcamera-gaokun3"
     "libfprint-gaokun3"
+    "libssc-gaokun3"
     "pipewire-gaokun3"
     "tcblaunch-gaokun3"
     "touchscreen-tuner"
@@ -85,7 +88,12 @@ let
       hardware.deviceTree.name = "qcom/test-gaokun3.dtb";
       services.pipewire.package = nixpkgs.legacyPackages.aarch64-linux.pipewire;
       environment.etc."libcamera/configuration.yaml".text = "version: 1\n";
+      hardware.sensor.iio.package = nixpkgs.legacyPackages.aarch64-linux.iio-sensor-proxy;
     }
+  ];
+  sensorsDisabledConfig = nixosFor [
+    self.nixosModules.gaokun3
+    { hardware.sensor.iio.enable = false; }
   ];
 
   expectedPackageNames = [
@@ -99,6 +107,9 @@ let
     "libcamera-gaokun3"
     "pipewire-gaokun3"
     "wireplumber-gaokun3"
+    "hexagonrpc-gaokun3"
+    "libssc-gaokun3"
+    "iio-sensor-proxy-gaokun3"
     "tcblaunch-gaokun3"
     "gaokun3-el2"
     "installer-iso"
@@ -117,6 +128,9 @@ let
     "libcamera-gaokun3"
     "pipewire-gaokun3"
     "wireplumber-gaokun3"
+    "hexagonrpc-gaokun3"
+    "libssc-gaokun3"
+    "iio-sensor-proxy-gaokun3"
     "tcblaunch-gaokun3"
     "gaokun3-el2"
   ];
@@ -131,6 +145,10 @@ let
   libcameraPkg = packagesForAarch64.libcamera-gaokun3;
   pipewirePkg = packagesForAarch64.pipewire-gaokun3;
   wireplumberPkg = packagesForAarch64.wireplumber-gaokun3;
+  hexagonrpcPkg = packagesForAarch64.hexagonrpc-gaokun3;
+  libsscPkg = packagesForAarch64.libssc-gaokun3;
+  iioSensorProxyPkg = packagesForAarch64.iio-sensor-proxy-gaokun3;
+  firmwarePkg = packagesForAarch64.linux-firmware-gaokun3;
   installerPkg = packagesForAarch64.installer-iso;
   installerConfig = installerPkg.passthru.installer;
   installerSystem = installerConfig.config;
@@ -204,6 +222,14 @@ let
         && overlayPkgs.libcamera-gaokun3.drvPath == libcameraPkg.drvPath
         && overlayPkgs.pipewire-gaokun3.drvPath == pipewirePkg.drvPath
         && overlayPkgs.wireplumber-gaokun3.drvPath == wireplumberPkg.drvPath
+        && overlayPkgs.hexagonrpc-gaokun3.drvPath == hexagonrpcPkg.drvPath
+        && overlayPkgs.libssc-gaokun3.drvPath == libsscPkg.drvPath
+        && overlayPkgs.iio-sensor-proxy-gaokun3.drvPath == iioSensorProxyPkg.drvPath
+        && overlayPkgs.hexagonrpc.drvPath == nixpkgs.legacyPackages.aarch64-linux.hexagonrpc.drvPath
+        && overlayPkgs.libssc.drvPath == nixpkgs.legacyPackages.aarch64-linux.libssc.drvPath
+        &&
+          overlayPkgs.iio-sensor-proxy.drvPath
+          == nixpkgs.legacyPackages.aarch64-linux.iio-sensor-proxy.drvPath
         && overlayPkgs.libcamera.drvPath == nixpkgs.legacyPackages.aarch64-linux.libcamera.drvPath
         && overlayPkgs.pipewire.drvPath == nixpkgs.legacyPackages.aarch64-linux.pipewire.drvPath
         && doubleOverlayPkgs.libfprint.drvPath == libfprintPkg.drvPath
@@ -215,6 +241,7 @@ let
         kernel: ${overlayPkgs.linuxPackages_gaokun3.kernel.name}
         libfprint override: ${overlayPkgs.libfprint.name}
         upstream libcamera/pipewire: preserved
+        upstream hexagonrpc/libssc/iio-sensor-proxy: preserved
       '';
 
   moduleBaseCheck =
@@ -272,6 +299,20 @@ let
         && baseConfig.config.systemd.services ? gaokun3-load-hci-uart
         && !baseConfig.config.systemd.services.gaokun3-load-hci-uart.restartIfChanged
         && baseConfig.config.systemd.services.gaokun3-load-hci-uart.serviceConfig.RemainAfterExit
+        && baseConfig.config.hardware.sensor.iio.enable
+        && baseConfig.config.hardware.sensor.iio.package.drvPath == iioSensorProxyPkg.drvPath
+        && builtins.elem "fastrpc" baseConfig.config.boot.kernelModules
+        && builtins.elem "hid-sensor-hub" baseConfig.config.boot.initrd.availableKernelModules
+        && baseConfig.config.users.users.fastrpc.group == "fastrpc"
+        && lib.hasInfix "KERNEL==\"fastrpc-*\"" baseConfig.config.services.udev.extraRules
+        && baseConfig.config.systemd.services ? hexagonrpcd
+        && !baseConfig.config.systemd.services.hexagonrpcd.restartIfChanged
+        && baseConfig.config.systemd.services.hexagonrpcd.unitConfig.X-OnlyManualStart
+        && baseConfig.config.systemd.services.iio-sensor-proxy.serviceConfig.TimeoutStartSec == 120
+        &&
+          baseConfig.config.systemd.services.hexagonrpcd.serviceConfig.ExecStart
+          == "${lib.getExe hexagonrpcPkg} -f /dev/fastrpc-sdsp -d sdsp -s -R ${firmwarePkg}/share/gaokun3/hexagonrpcd-root"
+        && builtins.elem "iio-sensor-proxy.service" baseConfig.config.systemd.services.hexagonrpcd.before
         && lib.any (lib.hasPrefix "L+ /lib/firmware ") baseConfig.config.systemd.tmpfiles.rules
         && !(lib.any (lib.hasPrefix "L+ /vendor/firmware/") baseConfig.config.systemd.tmpfiles.rules)
         && !(baseConfig.options.hardware ? gaokun3)
@@ -293,6 +334,7 @@ let
         libcamera configuration: qcom-ife with simple fallback
         PipeWire and WirePlumber packages: gaokun3 camera builds by default
         firmware fallback directory: required
+        SLPI sensors: iio-sensor-proxy-gaokun3 and read-only hexagonrpcd by default
         gaokun3 custom option: absent
       '';
 
@@ -324,12 +366,22 @@ let
           overrideConfig.config.services.pipewire.package.drvPath
           == nixpkgs.legacyPackages.aarch64-linux.pipewire.drvPath
         && overrideConfig.config.environment.etc."libcamera/configuration.yaml".text == "version: 1\n"
+        &&
+          overrideConfig.config.hardware.sensor.iio.package.drvPath
+          == nixpkgs.legacyPackages.aarch64-linux.iio-sensor-proxy.drvPath
+        && !sensorsDisabledConfig.config.hardware.sensor.iio.enable
+        && !(sensorsDisabledConfig.config.systemd.services ? hexagonrpcd)
+        && !(builtins.elem "fastrpc" sensorsDisabledConfig.config.boot.kernelModules)
+        && !(sensorsDisabledConfig.config.users.users ? fastrpc)
+        && !(lib.hasInfix "fastrpc" sensorsDisabledConfig.config.services.udev.extraRules)
       )
       "profile 的最小默认值无法被用户配置覆盖"
       ''
         overridden deviceTree name: ${overrideConfig.config.hardware.deviceTree.name}
         overridden pipewire package: ${overrideConfig.config.services.pipewire.package.name}
         overridden libcamera configuration: verified
+        overridden iio-sensor-proxy package: ${overrideConfig.config.hardware.sensor.iio.package.name}
+        sensors disabled: no hexagonrpcd service, fastrpc user or udev rule
       '';
 
   moduleEl2Check =
@@ -387,6 +439,8 @@ let
         &&
           installerSystem.isoImage.volumeID == "nixos-gaokun3-${installerSystem.system.nixos.release}-aarch64"
         && installerSystem.isoImage.makeEfiBootable
+        && !installerSystem.hardware.sensor.iio.enable
+        && !(installerSystem.systemd.services ? hexagonrpcd)
         && installerSystem.isoImage.makeUsbBootable
         && !installerSystem.isoImage.makeBiosBootable
         && !installerSystem.isoImage.compressImage
@@ -520,6 +574,45 @@ let
         wireplumber_bin="${wireplumberPkg}/bin/wireplumber"
         test -x "$wireplumber_bin"
         readelf -d "$wireplumber_bin" | grep -qF -- '${pipewirePkg}/lib'
+
+        touch "$out"
+      '';
+
+  sensorsStackCheck =
+    pkgs.runCommand "gaokun3-sensors-stack"
+      {
+        nativeBuildInputs = [
+          pkgs.binutils
+          pkgs.coreutils
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # iio-sensor-proxy必须链接打过补丁的libssc-gaokun3，而不是上游libssc。
+        proxy="${iioSensorProxyPkg}/libexec/iio-sensor-proxy"
+        test -x "$proxy"
+        readelf -d "$proxy" | grep -qF -- 'libssc.so.2'
+        readelf -d "$proxy" | grep -qF -- '${libsscPkg}/lib'
+        ! readelf -d "$proxy" | grep -qF -- '${nixpkgs.legacyPackages.aarch64-linux.libssc}/lib'
+        test -x ${iioSensorProxyPkg}/bin/monitor-sensor
+
+        # 补丁引入的SLPI重试日志字符串应出现在libssc-gaokun3中。
+        strings "$(readlink -f ${libsscPkg}/lib/libssc.so)" | grep -qF -- 'not yet registered'
+
+        # 附加udev规则为SDSP的fastrpc节点启用SSC加速度计，且上游规则仍在。
+        rules=${iioSensorProxyPkg}/lib/udev/rules.d
+        grep -qF -- 'KERNEL=="fastrpc-sdsp*", ENV{IIO_SENSOR_PROXY_TYPE}+="ssc-accel"' \
+          "$rules/99-gaokun3-sensors.rules"
+        grep -qF -- 'ssc-light' "$rules/80-iio-sensor-proxy.rules"
+
+        test -x ${hexagonrpcPkg}/bin/hexagonrpcd
+
+        # hexagonrpcd服务的数据根目录：文件集合与内容均需匹配，注册表标记文件为空。
+        root=${firmwarePkg}/share/gaokun3/hexagonrpcd-root
+        (cd "$root" && sha256sum --strict -c ${../pkgs/linux-firmware-gaokun3/hexagonrpcd-root.sha256} > /dev/null)
+        test ! -s "$root/sensors/registry/registry"
+        test "$(find "$root/sensors/config" -name '*.json' | wc -l)" = 26
 
         touch "$out"
       '';
@@ -662,5 +755,6 @@ in
   libcamera-gaokun3 = libcameraCheck;
   libfprint-gaokun3 = libfprintCheck;
   package-builds = packageBuilds;
+  sensors-stack = sensorsStackCheck;
   touchscreen-tuner = touchscreenTunerCheck;
 }

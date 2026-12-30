@@ -37,6 +37,14 @@ prev.lib.optionalAttrs (system == "aarch64-linux") {
     inherit (final) pipewire-gaokun3;
   };
 
+  # SLPI传感器栈同样以独立包名暴露，不覆写上游hexagonrpc、libssc与
+  # iio-sensor-proxy，避免波及其他软件包的二进制缓存。
+  hexagonrpc-gaokun3 = prev.callPackage ../pkgs/hexagonrpc-gaokun3 { };
+  libssc-gaokun3 = prev.callPackage ../pkgs/libssc-gaokun3 { };
+  iio-sensor-proxy-gaokun3 = prev.callPackage ../pkgs/iio-sensor-proxy-gaokun3 {
+    inherit (final) libssc-gaokun3;
+  };
+
   tcblaunch-gaokun3 = self.packages.${system}.tcblaunch-gaokun3;
   gaokun3-el2 = self.packages.${system}.gaokun3-el2;
 }

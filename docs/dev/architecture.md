@@ -7,7 +7,7 @@
 本仓库只负责Nix打包、NixOS硬件profile、overlay、安装镜像与文档，不承载内核补丁队列或厂商固件二进制副本：
 
 - **内核与设备树层（[gaokun3/linux](https://github.com/gaokun3/linux)）**：维护SC8280XP / `gaokun3`桌面内核、设备树和`gaokun3_defconfig`。本仓库仅在[pkgs/linux-gaokun3/pins.nix](../../pkgs/linux-gaokun3/pins.nix)固定不可变commit和源码哈希。
-- **第三方用户态与UEFI组件层**：`libfprint-gaokun`、`libcamera-gaokun`、`audioreach-topology`、`alsa-ucm-conf`以及`gaokun3-el2`使用的上游UEFI/PIL源码均固定不可变上游提交或发布标签，并在Nix沙箱中从源码构建或按哈希校验获取。
+- **第三方用户态与UEFI组件层**：`libfprint-gaokun`、`libcamera-gaokun`、`hexagonrpc`、`libssc`、`iio-sensor-proxy`、`audioreach-topology`、`alsa-ucm-conf`以及`gaokun3-el2`使用的上游UEFI/PIL源码均固定不可变上游提交或发布标签，并在Nix沙箱中从源码构建或按哈希校验获取。
 - **本仓库自有集成层**：包含[modules/](../../modules/)、[overlays/default.nix](../../overlays/default.nix)、[checks/default.nix](../../checks/default.nix)以及自有工具`patch-nvm-bdaddr`、`touchscreen-tuner`与`gaokun3-el2`独立应用外壳。
 
 ## 2. 内核打包与配置增量
@@ -35,6 +35,7 @@
 
 - **指纹栈**：仅`fprintd`直接依赖`libfprint`，因此overlay直接覆写`pkgs.libfprint = final.libfprint-gaokun3`，让标准`services.fprintd`与GDM无缝接入`gaokun3_fpcmd`驱动且不影响其他桌面软件包缓存。
 - **摄像头栈**：全局覆写`pkgs.libcamera`或`pkgs.pipewire`会触发大量桌面软件重编并失去官方二进制缓存；因此overlay保留上游`pkgs.libcamera`与`pkgs.pipewire`不变，将`libcamera-gaokun3`、`pipewire-gaokun3`、`wireplumber-gaokun3`作为独立包暴露，再由[modules/gaokun3.nix](../../modules/gaokun3.nix)通过`services.pipewire.package`和`services.pipewire.wireplumber.package`默认接入。
+- **SLPI传感器栈**：同样保留上游`pkgs.hexagonrpc`、`pkgs.libssc`与`pkgs.iio-sensor-proxy`不变，以独立包`hexagonrpc-gaokun3`、`libssc-gaokun3`与`iio-sensor-proxy-gaokun3`暴露，并由[modules/gaokun3.nix](../../modules/gaokun3.nix)通过标准选项`hardware.sensor.iio.package`默认接入。
 
 ## 4. 关键硬件子系统接线
 
@@ -45,6 +46,7 @@
 - **蓝牙NVM逐机修补**：将`hci_uart`列入`boot.blacklistedKernelModules`，由`patch-nvm-bdaddr.service`依据DMI产品序列号派生唯一BDADDR并写入`/run/gaokun3/firmware/qca/`，再由`gaokun3-load-hci-uart.service`切换`firmware_class.path`后手动`modprobe hci_uart`；两个oneshot服务均设置`RemainAfterExit = true`与`restartIfChanged = false`，避免`nixos-rebuild switch`在运行中错误重跑。
 - **音频与拓扑分离**：`hardware.firmware`将BSD-3-Clause许可的`audioreach-topology-gaokun3`与`unfree`的`linux-firmware-gaokun3`分离并置于`lib.mkBefore`；`ALSA_CONFIG_UCM2`指向`alsa-ucm-conf-gaokun3`。
 - **指纹固件按需链接**：仅在用户开启`services.fprintd.enable`时，通过`systemd.tmpfiles.rules`将`/vendor/firmware/fingerpr.mbn`与`/vendor/firmware/gaokun3-goodix-cfg.bin`符号链接至未压缩的`linux-firmware-gaokun3`文件，并为`fprintd.service`注入`FP_GAOKUN3_FPCMD`与`DeviceAllow`。
+- **SLPI/SSC传感器链路**：默认设置`hardware.sensor.iio.enable = lib.mkDefault true`与`hardware.sensor.iio.package = lib.mkDefault pkgs.iio-sensor-proxy-gaokun3`（最小安装镜像[modules/installer.nix](../../modules/installer.nix)中通过`lib.mkOverride 900 false`关闭）。启用时自动加载`fastrpc`模块、创建低权限`fastrpc`系统用户与udev权限规则，并启动`hexagonrpcd.service`以只读方式挂载`linux-firmware-gaokun3/share/gaokun3/hexagonrpcd-root`（含`RSCS.bin`与传感器注册表/JSON）；该服务设置`restartIfChanged = false`与`unitConfig.X-OnlyManualStart = true`，避免`nixos-rebuild switch`在运行中中断SLPI FastRPC隧道或首次切入时因节点权限未就绪退出失败。由于固定内核已启用`CONFIG_QCOM_PD_MAPPER=m`（内置`sc8280xp_domains`）与内核QRTR名称服务，无需再打包已废弃的用户态`pd-mapper`或`qrtr-ns`。
 
 ## 5. 安装镜像架构
 
@@ -58,4 +60,4 @@
 [checks/default.nix](../../checks/default.nix)将验证分为跨平台评估/单测与`aarch64-linux`产物验证两层：
 
 - **`x86_64-linux`与`aarch64-linux`共用检查**：`eval`、`overlay`、`module-gaokun3`、`module-fprintd`、`module-overrides`、`module-gaokun3-el2`、`module-installer`、`gaokun3-el2-host-tests`（ASan/UBSan C单元测试 + `test_wrap.py`）、`documentation-links`（`lychee --offline --include-fragments`）。
-- **`aarch64-linux`专用构建检查**：`gaokun3-el2`（PE32+节区与EL2 DTB断言）、`initrd-modules`（`modprobe --show-depends`校验initrd模块）、`installer-wiring`（校验ISO内ESP的`loader/entries/nixos.conf`）、`libfprint-gaokun3`、`libcamera-gaokun3`、`touchscreen-tuner`、`package-builds`（全量包构建）。
+- **`aarch64-linux`专用构建检查**：`gaokun3-el2`（PE32+节区与EL2 DTB断言）、`initrd-modules`（`modprobe --show-depends`校验initrd模块）、`installer-wiring`（校验ISO内ESP的`loader/entries/nixos.conf`）、`libfprint-gaokun3`、`libcamera-gaokun3`、`sensors-stack`、`touchscreen-tuner`、`package-builds`（全量包构建）。
