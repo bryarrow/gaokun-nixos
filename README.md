@@ -11,6 +11,7 @@
 - 内核基于 [gaokun3/linux](https://github.com/gaokun3/linux) 固定的桌面内核提交构建。
 - 自带机型专用固件，包括 DSP 固件和板载声卡使用的音频 topology。
 - 自带蓝牙 NVM patcher、触摸屏调参工具和 ALSA UCM 配置。
+- 提供基于[gaokun3/libfprint-gaokun](https://github.com/gaokun3/libfprint-gaokun)的指纹识别支持与基于[gaokun3/libcamera-gaokun](https://github.com/gaokun3/libcamera-gaokun)的摄像头用户态栈。
 - 提供安装镜像，使用正确的内核、设备树和命令行启动设备。
 
 ## 快速开始
@@ -109,9 +110,36 @@ EL2 路径目前仍是实验性功能。详细说明见 [docs/el2_kvm_guide_en.m
 - WCN6855 Wi-Fi 和蓝牙，包括休眠前的 WoWLAN
 - EC 电池、合盖状态、温度上报和 USB-C/UCSI
 - NVMe 存储、USB 和 DisplayPort
-- 前后摄像头的内核支持
+- 前后摄像头的内核支持与`libcamera-gaokun3`硬件ISP（`qcom-ife`）用户态栈（尚未实测）
+- Goodix GDIX5125 / FocalTech FTE7001指纹识别支持（`libfprint-gaokun3`，尚未实测）
 - 高通 IRIS 视频编解码
 - 可选的 EL2 启动
+
+## 指纹识别与摄像头
+
+### 指纹识别
+
+`overlays.default`会在`aarch64-linux`上将`pkgs.libfprint`覆写为`libfprint-gaokun3`，以便标准`services.fprintd`使用`gaokun3_fpcmd`驱动。基础硬件profile默认不启用`fprintd`，也不改动PAM策略；启用后会自动注入所需的环境变量与设备访问权限：
+
+```nix
+services.fprintd.enable = true;
+# 建议先关闭PAM集成，待设备上验证fprintd-enroll与fprintd-verify正常后再开启。
+services.fprintd.enablePam = false;
+```
+
+指纹识别功能尚未实测。若内核升级导致`f100000.pinctrl`的`gpiochip`编号变化，可参考[pkgs/libfprint-gaokun3/README.md](pkgs/libfprint-gaokun3/README.md)覆盖`FP_GAOKUN3_GPIOCHIP`与`DeviceAllow`。
+
+### 摄像头
+
+基础硬件profile默认写入`/etc/libcamera/configuration.yaml`（优先选择`qcom-ife`硬件ISP管线，匹配不到时回退`simple`），并将`services.pipewire.package`和`services.pipewire.wireplumber.package`默认设置为链接`libcamera-gaokun3`的独立构建，在不影响桌面软件包二进制缓存的前提下支持PipeWire相机访问。
+
+在用户配置中开启标准PipeWire即可接入：
+
+```nix
+services.pipewire.enable = true;
+```
+
+如需使用`cam`命令行工具（如`cam -l`），可将`pkgs.libcamera-gaokun3`加入`environment.systemPackages`。前后摄像头在`qcom-ife`硬件ISP下的成像、自动曝光、白平衡与对焦效果尚未实测，更多配置细节见[pkgs/libcamera-gaokun3/README.md](pkgs/libcamera-gaokun3/README.md)。
 
 ## 内核
 
@@ -129,6 +157,10 @@ EL2 路径目前仍是实验性功能。详细说明见 [docs/el2_kvm_guide_en.m
 | `alsa-ucm-conf-gaokun3` | 板载音频设备使用的 ALSA UCM2 配置。 |
 | `patch-nvm-bdaddr` | 蓝牙 NVM patcher。 |
 | `touchscreen-tuner` | 触摸屏调参工具。 |
+| `libfprint-gaokun3` | 包含gaokun3指纹驱动（`gaokun3_fpcmd`）的`libfprint`构建。 |
+| `libcamera-gaokun3` | 包含高通CAMSS/IFE（`qcom-ife`）硬件ISP管线的`libcamera`构建。 |
+| `pipewire-gaokun3` | 链接`libcamera-gaokun3`的PipeWire构建。 |
+| `wireplumber-gaokun3` | 链接`pipewire-gaokun3`的WirePlumber构建。 |
 | `qebspil` | 从上游源码构建的 UEFI 驱动。 |
 | `slbounce` | 从上游源码构建的 UEFI 应用。 |
 | `gaokun3-el2` | EL2 启动使用的独立 EFI 应用。 |
@@ -152,6 +184,10 @@ flake 还暴露 `overlays.default`、`nixosModules.gaokun3`、`nixosModules.gaok
 │   ├── alsa-ucm-conf-gaokun3/   # 板载音频设备的 UCM2 配置
 │   ├── patch-nvm-bdaddr/       # 蓝牙 NVM patcher
 │   ├── touchscreen-tuner/      # 触摸屏调参工具
+│   ├── libfprint-gaokun3/      # gaokun3指纹识别库（libfprint）
+│   ├── libcamera-gaokun3/      # 高通CAMSS/IFE（qcom-ife）摄像头库（libcamera）
+│   ├── pipewire-gaokun3/       # 链接libcamera-gaokun3的PipeWire构建
+│   ├── wireplumber-gaokun3/    # 链接pipewire-gaokun3的WirePlumber构建
 │   ├── qebspil/                # 从上游源码构建的 UEFI 驱动
 │   ├── slbounce/               # 从上游源码构建的 UEFI 应用
 │   ├── gaokun3-el2/            # EL2 EFI 应用及其构建逻辑
@@ -182,7 +218,7 @@ nix fmt                     # 格式化 Nix 文件
 nix build .#linux-gaokun3
 ```
 
-`nix flake check` 在 `aarch64-linux` 上评估 flake 接口、overlay 和 NixOS profile，并构建项目提供的全部包；在 `x86_64-linux` 上只运行评估检查，不构建 aarch64 产物。当前检查项包括 `eval`、`overlay`、`module-gaokun3`、`module-overrides`、`module-gaokun3-el2` 和 aarch64 专用的 `package-builds`。
+`nix flake check` 在 `aarch64-linux` 上评估 flake 接口、overlay 和 NixOS profile，并构建项目提供的全部包；在 `x86_64-linux` 上只运行评估检查，不构建 aarch64 产物。当前检查项包括 `eval`、`overlay`、`module-gaokun3`、`module-fprintd`、`module-overrides`、`module-gaokun3-el2`、`module-installer`、`documentation-links` 以及 aarch64 专用的 `initrd-modules`、`installer-wiring`、`libfprint-gaokun3`、`libcamera-gaokun3`、`touchscreen-tuner` 和 `package-builds`。
 
 Linux 内核、设备树和板级配置改动属于 [gaokun3/linux](https://github.com/gaokun3/linux)。Nix 打包、模块行为和发行版集成相关问题在本仓库处理。
 

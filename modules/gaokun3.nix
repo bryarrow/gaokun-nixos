@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs,
   ...
@@ -176,6 +177,20 @@ in
   # 板载扬声器和编解码器使用 gaokun3 专用 UCM2 配置。
   environment.sessionVariables.ALSA_CONFIG_UCM2 = "${pkgs.alsa-ucm-conf-gaokun3}";
 
+  # 优先匹配高通CAMSS/IFE硬件ISP管线，匹配不到时回退软件ISP。
+  environment.etc."libcamera/configuration.yaml".text = lib.mkDefault ''
+    version: 1
+    configuration:
+      pipelines_match_list:
+        - qcom-ife
+        - simple
+  '';
+
+  # PipeWire与WirePlumber默认使用链接libcamera-gaokun3的构建，避免覆写全局
+  # pkgs.libcamera/pkgs.pipewire导致桌面软件失去二进制缓存。
+  services.pipewire.package = lib.mkDefault pkgs.pipewire-gaokun3;
+  services.pipewire.wireplumber.package = lib.mkDefault pkgs.wireplumber-gaokun3;
+
   hardware.deviceTree.enable = true;
   hardware.deviceTree.name = lib.mkDefault "qcom/sc8280xp-huawei-gaokun3.dtb";
   hardware.deviceTree.filter = lib.mkDefault "sc8280xp-huawei-gaokun3*.dtb";
@@ -215,36 +230,53 @@ in
     "L+ /lib/firmware - - - - /run/current-system/firmware"
   ];
 
-  systemd.services.patch-nvm-bdaddr = {
-    description = "Prepare the device-specific QCA Bluetooth NVM";
-    wantedBy = [ "multi-user.target" ];
-    after = [
-      "local-fs.target"
-      "systemd-tmpfiles-setup.service"
-    ];
-    before = [
-      "gaokun3-load-hci-uart.service"
-      "bluetooth.service"
-    ];
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = lib.getExe prepareBluetoothNvm;
-    };
-  };
+  systemd.services = lib.mkMerge [
+    {
+      patch-nvm-bdaddr = {
+        description = "Prepare the device-specific QCA Bluetooth NVM";
+        wantedBy = [ "multi-user.target" ];
+        after = [
+          "local-fs.target"
+          "systemd-tmpfiles-setup.service"
+        ];
+        before = [
+          "gaokun3-load-hci-uart.service"
+          "bluetooth.service"
+        ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe prepareBluetoothNvm;
+        };
+      };
 
-  systemd.services.gaokun3-load-hci-uart = {
-    description = "Load the QCA Bluetooth driver after NVM preparation";
-    wantedBy = [ "multi-user.target" ];
-    requires = [ "patch-nvm-bdaddr.service" ];
-    after = [
-      "local-fs.target"
-      "systemd-tmpfiles-setup.service"
-      "patch-nvm-bdaddr.service"
-    ];
-    before = [ "bluetooth.service" ];
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = lib.getExe loadBluetoothDriver;
-    };
-  };
+      gaokun3-load-hci-uart = {
+        description = "Load the QCA Bluetooth driver after NVM preparation";
+        wantedBy = [ "multi-user.target" ];
+        requires = [ "patch-nvm-bdaddr.service" ];
+        after = [
+          "local-fs.target"
+          "systemd-tmpfiles-setup.service"
+          "patch-nvm-bdaddr.service"
+        ];
+        before = [ "bluetooth.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe loadBluetoothDriver;
+        };
+      };
+    }
+
+    # gaokun3_fpcmd在libfprint中注册为虚拟设备，需要FP_GAOKUN3_FPCMD触发发现；
+    # 同时放行指纹设备节点与TLMM GPIO控制器（f100000.pinctrl）供驱动控制。
+    # 默认不启用services.fprintd，用户启用后自动生效。
+    (lib.mkIf config.services.fprintd.enable {
+      fprintd = {
+        environment.FP_GAOKUN3_FPCMD = lib.mkDefault "/dev/gaokun3_fpcmd";
+        serviceConfig.DeviceAllow = [
+          "/dev/gaokun3_fpcmd rw"
+          "/dev/gpiochip4 rw"
+        ];
+      };
+    })
+  ];
 }

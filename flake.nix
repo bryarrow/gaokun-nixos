@@ -53,6 +53,18 @@
 
           touchscreen-tuner = pkgs.callPackage ./pkgs/touchscreen-tuner { };
 
+          libfprint-gaokun3 = pkgs.callPackage ./pkgs/libfprint-gaokun3 { };
+
+          libcamera-gaokun3 = pkgs.callPackage ./pkgs/libcamera-gaokun3 { };
+
+          pipewire-gaokun3 = pkgs.callPackage ./pkgs/pipewire-gaokun3 {
+            inherit (self.packages.${system}) libcamera-gaokun3;
+          };
+
+          wireplumber-gaokun3 = pkgs.callPackage ./pkgs/wireplumber-gaokun3 {
+            inherit (self.packages.${system}) pipewire-gaokun3;
+          };
+
           qebspil = pkgs.callPackage ./pkgs/qebspil { };
 
           slbounce = pkgs.callPackage ./pkgs/slbounce { };

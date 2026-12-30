@@ -10,9 +10,13 @@ let
   isAarch64 = system == "aarch64-linux";
   installerExcludedPackages = [
     "gaokun3-el2"
+    "libcamera-gaokun3"
+    "libfprint-gaokun3"
+    "pipewire-gaokun3"
     "qebspil"
     "slbounce"
     "touchscreen-tuner"
+    "wireplumber-gaokun3"
   ];
 
   # 所有模块检查都在目标架构上评估；checks.x86_64-linux 只是为
@@ -32,10 +36,18 @@ let
     };
 
   baseConfig = nixosFor [ self.nixosModules.gaokun3 ];
+  fprintdConfig = nixosFor [
+    self.nixosModules.gaokun3
+    { services.fprintd.enable = true; }
+  ];
   el2Config = nixosFor [ self.nixosModules.gaokun3-el2 ];
   overrideConfig = nixosFor [
     self.nixosModules.gaokun3
-    { hardware.deviceTree.name = "qcom/test-gaokun3.dtb"; }
+    {
+      hardware.deviceTree.name = "qcom/test-gaokun3.dtb";
+      services.pipewire.package = nixpkgs.legacyPackages.aarch64-linux.pipewire;
+      environment.etc."libcamera/configuration.yaml".text = "version: 1\n";
+    }
   ];
 
   expectedPackageNames = [
@@ -45,6 +57,10 @@ let
     "alsa-ucm-conf-gaokun3"
     "patch-nvm-bdaddr"
     "touchscreen-tuner"
+    "libfprint-gaokun3"
+    "libcamera-gaokun3"
+    "pipewire-gaokun3"
+    "wireplumber-gaokun3"
     "qebspil"
     "slbounce"
     "gaokun3-el2"
@@ -59,6 +75,11 @@ let
     "alsa-ucm-conf-gaokun3"
     "patch-nvm-bdaddr"
     "touchscreen-tuner"
+    "libfprint-gaokun3"
+    "libfprint"
+    "libcamera-gaokun3"
+    "pipewire-gaokun3"
+    "wireplumber-gaokun3"
     "qebspil"
     "slbounce"
     "gaokun3-el2"
@@ -69,6 +90,10 @@ let
 
   projectKernel = packagesForAarch64.linux-gaokun3;
   touchscreenTuner = packagesForAarch64.touchscreen-tuner;
+  libfprintPkg = packagesForAarch64.libfprint-gaokun3;
+  libcameraPkg = packagesForAarch64.libcamera-gaokun3;
+  pipewirePkg = packagesForAarch64.pipewire-gaokun3;
+  wireplumberPkg = packagesForAarch64.wireplumber-gaokun3;
   installerPkg = packagesForAarch64.installer-iso;
   installerConfig = installerPkg.passthru.installer;
   installerSystem = installerConfig.config;
@@ -138,11 +163,19 @@ let
         && !(overlayPkgs ? gaokun3)
         && !(overlayPkgs ? linux-gaokun3-el2)
         && overlayPkgs.linuxPackages_gaokun3.kernel.drvPath == projectKernel.drvPath
+        && overlayPkgs.libfprint.drvPath == libfprintPkg.drvPath
+        && overlayPkgs.libcamera-gaokun3.drvPath == libcameraPkg.drvPath
+        && overlayPkgs.pipewire-gaokun3.drvPath == pipewirePkg.drvPath
+        && overlayPkgs.wireplumber-gaokun3.drvPath == wireplumberPkg.drvPath
+        && overlayPkgs.libcamera.drvPath == nixpkgs.legacyPackages.aarch64-linux.libcamera.drvPath
+        && overlayPkgs.pipewire.drvPath == nixpkgs.legacyPackages.aarch64-linux.pipewire.drvPath
       )
       "aarch64-linux overlay 不符合预期"
       ''
         overlay packages: ${lib.concatStringsSep ", " expectedOverlayNames}
         kernel: ${overlayPkgs.linuxPackages_gaokun3.kernel.name}
+        libfprint override: ${overlayPkgs.libfprint.name}
+        upstream libcamera/pipewire: preserved
       '';
 
   moduleBaseCheck =
@@ -187,6 +220,13 @@ let
           package: lib.hasPrefix "audioreach-topology-gaokun3" (package.name or "")
         ) baseConfig.config.hardware.firmware.paths
         && baseConfig.config.environment.sessionVariables ? ALSA_CONFIG_UCM2
+        && !baseConfig.config.services.fprintd.enable
+        && !(baseConfig.config.systemd.services ? fprintd)
+        && baseConfig.config.environment.etc ? "libcamera/configuration.yaml"
+        && lib.hasInfix "qcom-ife" baseConfig.config.environment.etc."libcamera/configuration.yaml".text
+        && lib.hasInfix "simple" baseConfig.config.environment.etc."libcamera/configuration.yaml".text
+        && baseConfig.config.services.pipewire.package.drvPath == pipewirePkg.drvPath
+        && baseConfig.config.services.pipewire.wireplumber.package.drvPath == wireplumberPkg.drvPath
         && baseConfig.config.systemd.services ? patch-nvm-bdaddr
         && baseConfig.config.systemd.services ? gaokun3-load-hci-uart
         && lib.any (lib.hasPrefix "L+ /lib/firmware ") baseConfig.config.systemd.tmpfiles.rules
@@ -205,16 +245,44 @@ let
         initrd TPM2 support: disabled
         initrd storage and input modules: required
         AudioReach topology, UCM2 and LPASS modules: required
+        fprintd: disabled by default without drop-in unit
+        libcamera configuration: qcom-ife with simple fallback
+        PipeWire and WirePlumber packages: gaokun3 camera builds by default
         firmware fallback directory: required
         gaokun3 custom option: absent
       '';
 
+  moduleFprintdCheck =
+    mkCheck "module-fprintd"
+      (
+        fprintdConfig.config.services.fprintd.enable
+        && fprintdConfig.config.services.fprintd.package.drvPath == overlayPkgs.fprintd.drvPath
+        &&
+          fprintdConfig.config.systemd.services.fprintd.environment.FP_GAOKUN3_FPCMD == "/dev/gaokun3_fpcmd"
+        && builtins.elem "/dev/gaokun3_fpcmd rw" fprintdConfig.config.systemd.services.fprintd.serviceConfig.DeviceAllow
+        && builtins.elem "/dev/gpiochip4 rw" fprintdConfig.config.systemd.services.fprintd.serviceConfig.DeviceAllow
+      )
+      "启用 fprintd 后的 gaokun3 配置不符合预期"
+      ''
+        fprintd package: ${fprintdConfig.config.services.fprintd.package.name}
+        FP_GAOKUN3_FPCMD: ${fprintdConfig.config.systemd.services.fprintd.environment.FP_GAOKUN3_FPCMD}
+        DeviceAllow: /dev/gaokun3_fpcmd rw, /dev/gpiochip4 rw
+      '';
+
   moduleOverrideCheck =
     mkCheck "module-overrides"
-      (overrideConfig.config.hardware.deviceTree.name == "qcom/test-gaokun3.dtb")
+      (
+        overrideConfig.config.hardware.deviceTree.name == "qcom/test-gaokun3.dtb"
+        &&
+          overrideConfig.config.services.pipewire.package.drvPath
+          == nixpkgs.legacyPackages.aarch64-linux.pipewire.drvPath
+        && overrideConfig.config.environment.etc."libcamera/configuration.yaml".text == "version: 1\n"
+      )
       "profile 的最小默认值无法被用户配置覆盖"
       ''
         overridden deviceTree name: ${overrideConfig.config.hardware.deviceTree.name}
+        overridden pipewire package: ${overrideConfig.config.services.pipewire.package.name}
+        overridden libcamera configuration: verified
       '';
 
   moduleEl2Check =
@@ -320,6 +388,59 @@ let
         touch "$out"
       '';
 
+  libfprintCheck =
+    pkgs.runCommand "gaokun3-libfprint"
+      {
+        nativeBuildInputs = [ pkgs.binutils ];
+      }
+      ''
+        set -euo pipefail
+
+        libfprint_so="$(readlink -f ${libfprintPkg}/lib/libfprint-2.so)"
+        test -f "$libfprint_so"
+        strings "$libfprint_so" | grep -qF -- 'gaokun3_fpcmd'
+
+        fprintd_bin="${overlayPkgs.fprintd}/libexec/fprintd"
+        test -x "$fprintd_bin"
+        readelf -d "$fprintd_bin" | grep -qF -- 'libfprint-2.so'
+        readelf -d "$fprintd_bin" | grep -qF -- '${libfprintPkg}/lib'
+
+        touch "$out"
+      '';
+
+  libcameraCheck =
+    pkgs.runCommand "gaokun3-libcamera"
+      {
+        nativeBuildInputs = [ pkgs.binutils ];
+      }
+      ''
+        set -euo pipefail
+
+        test -x ${libcameraPkg}/bin/cam
+        test -f ${libcameraPkg}/lib/gstreamer-1.0/libgstlibcamera.so
+        test -f ${libcameraPkg}/lib/libcamera/ipa/ipa_qcom_ife.so
+        test -s ${libcameraPkg}/lib/libcamera/ipa/ipa_qcom_ife.so.sign
+
+        for tuning in hi846 ov13b10 s5k3l6 s5k4h7 uncalibrated; do
+          test -f "${libcameraPkg}/share/libcamera/ipa/qcom-ife/$tuning.yaml"
+        done
+
+        libcamera_so="$(readlink -f ${libcameraPkg}/lib/libcamera.so)"
+        test -f "$libcamera_so"
+        strings "$libcamera_so" | grep -qxF -- '/etc/libcamera'
+
+        spa_libcamera="${pipewirePkg}/lib/spa-0.2/libcamera/libspa-libcamera.so"
+        test -f "$spa_libcamera"
+        readelf -d "$spa_libcamera" | grep -qF -- 'libcamera.so'
+        readelf -d "$spa_libcamera" | grep -qF -- '${libcameraPkg}/lib'
+
+        wireplumber_bin="${wireplumberPkg}/bin/wireplumber"
+        test -x "$wireplumber_bin"
+        readelf -d "$wireplumber_bin" | grep -qF -- '${pipewirePkg}/lib'
+
+        touch "$out"
+      '';
+
   documentationLinksCheck =
     pkgs.runCommand "documentation-links-check"
       {
@@ -350,6 +471,7 @@ in
   eval = evalCheck;
   overlay = overlayCheck;
   module-gaokun3 = moduleBaseCheck;
+  module-fprintd = moduleFprintdCheck;
   module-overrides = moduleOverrideCheck;
   module-gaokun3-el2 = moduleEl2Check;
   module-installer = moduleInstallerCheck;
@@ -358,6 +480,8 @@ in
 // lib.optionalAttrs isAarch64 {
   initrd-modules = initrdModulesCheck;
   installer-wiring = installerWiringCheck;
+  libcamera-gaokun3 = libcameraCheck;
+  libfprint-gaokun3 = libfprintCheck;
   package-builds = packageBuilds;
   touchscreen-tuner = touchscreenTunerCheck;
 }
