@@ -23,7 +23,10 @@ GPIO控制器（`f100000.pinctrl`）通信。`overlays/default.nix`会在`aarch6
 `services.fprintd.enable = true`时才会为`fprintd.service`注入
 `FP_GAOKUN3_FPCMD=/dev/gaokun3_fpcmd`和`DeviceAllow`（参考
 [gaokun3/fprintd-gaokun-config](https://github.com/gaokun3/fprintd-gaokun-config)
-提交`959e0b8ab2ea3cec4fe2ac3e07481e58f3954c62`）。
+提交`959e0b8ab2ea3cec4fe2ac3e07481e58f3954c62`），并通过`systemd.tmpfiles.rules`
+将`/vendor/firmware/fingerpr.mbn`与`/vendor/firmware/gaokun3-goodix-cfg.bin`
+链接到[`linux-firmware-gaokun3`](../linux-firmware-gaokun3/README.md)中的未压缩
+固件文件供内核`qcom_qseecom_fpcmd`加载。
 
 如果内核升级后`f100000.pinctrl`对应的`gpiochip`编号不再是`gpiochip4`，可通过
 `gpiodetect`确认实际设备名，并在用户配置中覆盖环境变量和沙箱放行规则：

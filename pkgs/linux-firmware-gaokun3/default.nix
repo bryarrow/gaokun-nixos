@@ -9,7 +9,7 @@
 let
   version = "200.0.10.0";
 
-  # 在固定输出派生中向Windows Update换取短期URL，只保留4个CAB。最终递归
+  # 在固定输出派生中向Windows Update换取短期URL，只保留6个CAB。最终递归
   # 哈希锁定CAB名称和内容，避免直接固定会过期的微软签名URL。
   uupSources =
     runCommandWith
@@ -22,7 +22,7 @@ let
             python3
           ];
 
-          outputHash = "sha256-OfX5cYUZg1fGcNPKqmLUJLJxGmi74H8mQJUorBFR72Y=";
+          outputHash = "sha256-Q+P+iSZkWKfPdbE0MlcKDt/u8v91J8wJ43zVOWdL6xo=";
           outputHashMode = "recursive";
         };
       }
@@ -38,6 +38,8 @@ let
     "adspua.jsn"
     "battmgr.jsn"
     "cdspr.jsn"
+    "fingerpr.mbn"
+    "gaokun3-goodix-cfg.bin"
     "qcadsp8280.mbn"
     "qccdsp8280.mbn"
     "qcdxkmsuc8280.mbn"
@@ -70,6 +72,15 @@ stdenvNoCC.mkDerivation {
       qcslpi8280.mbn
     bsdtar -xf "$src/qcdx8280.cab" -C "$work" \
       qcdxkmsuc8280.mbn qcvss8280.mbn
+    bsdtar -xf "$src/qctreeextoem8280.cab" -C "$work" \
+      fingerpr.mbn
+    bsdtar -xf "$src/gfspi.cab" -C "$work" \
+      gfspi.dll
+
+    # 从Goodix Windows驱动（gfspi.dll）偏移0x83e5e处截取224字节的sensor type 14
+    # 配置模板，供内核qcom_qseecom_fpcmd的Goodix GDIX5125路径使用。
+    dd if="$work/gfspi.dll" of="$work/gaokun3-goodix-cfg.bin" \
+      bs=1 skip=540254 count=224 status=none
 
     ${lib.concatMapStringsSep "\n" (file: ''
       install -Dm0444 "$work/${file}" \
@@ -88,6 +99,12 @@ stdenvNoCC.mkDerivation {
     ${lib.concatMapStringsSep "\n" (file: ''
       test -s "$out/lib/firmware/${firmwareRoot}/${file}"
     '') firmwareFiles}
+
+    # 校验指纹TA镜像与Goodix 224字节配置模板，确保与内核qcom_qseecom_fpcmd ABI一致。
+    sha256sum -c - <<EOF
+    b081543c7b6ae4360969007836747601e8c48ec48a8335a5479e45ec0e34355a  $out/lib/firmware/${firmwareRoot}/fingerpr.mbn
+    273537378e759cc19b829c6c5a3b5226da603b55f96be6bcdf9a2e66c6c26725  $out/lib/firmware/${firmwareRoot}/gaokun3-goodix-cfg.bin
+    EOF
 
     # 音频拓扑由独立的BSD许可包提供，不能重新混入这个专有固件输出。
     test ! -e "$out/lib/firmware/${firmwareRoot}/audioreach-tplg.bin"

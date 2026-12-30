@@ -98,6 +98,8 @@ TARGET_CABS = {
     "qcsubsys_ext_cdsp8280.cab": "W65m/rupHxFs+/KjBOwca3joJLstCoZAWbt8sFzmhbM=",
     "qcsubsys_ext_scss8280.cab": "QSkdKHXx3WshAPxROvAubf4aD3mZcQITSulXDrhF3+g=",
     "qcdx8280.cab": "12LUjTaej7Vs+cLPN+mdAcsO7yGQ6vNVFFvAeAmaR48=",
+    "qctreeextoem8280.cab": "MgWer8MrwUZP0hmR5sETQmE3QW/9wnePym06P+kx0dg=",
+    "gfspi.cab": "yr3U+e6EBFY1jlAsiHHyATzAQAQPfqdSqWVPAGwfFA0=",
 }
 
 
@@ -525,7 +527,7 @@ def fetch(output_dir: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("output", type=Path, help="directory in which to store the four verified CABs")
+    parser.add_argument("output", type=Path, help="directory in which to store the verified CABs")
     args = parser.parse_args()
     fetch(args.output)
 

@@ -239,6 +239,14 @@ in
   # 板级支持必须移除固定地址，或者由启动器为每台设备注入地址。
   systemd.tmpfiles.rules = [
     "L+ /lib/firmware - - - - /run/current-system/firmware"
+  ]
+  ++ lib.optionals config.services.fprintd.enable [
+    # 内核qcom_qseecom_fpcmd使用kernel_read_file_from_path()读取默认路径，
+    # 不经过request_firmware()也不解压.zst，因此直接链接到未压缩的固件包文件。
+    "d /vendor 0755 root root -"
+    "d /vendor/firmware 0755 root root -"
+    "L+ /vendor/firmware/fingerpr.mbn - - - - ${pkgs.linux-firmware-gaokun3}/lib/firmware/qcom/sc8280xp/HUAWEI/gaokun3/fingerpr.mbn"
+    "L+ /vendor/firmware/gaokun3-goodix-cfg.bin - - - - ${pkgs.linux-firmware-gaokun3}/lib/firmware/qcom/sc8280xp/HUAWEI/gaokun3/gaokun3-goodix-cfg.bin"
   ];
 
   systemd.services = lib.mkMerge [

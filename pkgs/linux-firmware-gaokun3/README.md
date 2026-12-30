@@ -16,7 +16,7 @@ Revision:      1
 ```
 
 微软FE3返回的是约10分钟有效的签名下载URL，因此包不固定这些URL。
-`fetch-uup.py`使用固定更新身份向Windows Update换取新地址，只请求以下4个CAB，
+`fetch-uup.py`使用固定更新身份向Windows Update换取新地址，只请求以下6个CAB，
 并在写入Nix输出前验证微软文件摘要和固定SHA-256。
 
 | CAB | SHA-256 | 提取的文件 |
@@ -25,11 +25,13 @@ Revision:      1
 | `qcsubsys_ext_cdsp8280.cab` | `5bae66febba91f116cfbf2a304ec1c6b78e824bb2d0a864059bb7cb05ce685b3` | `cdspr.jsn`、`qccdsp8280.mbn` |
 | `qcsubsys_ext_scss8280.cab` | `41291d2875f1dd6b2100fc513af02e6dfe1a0f79997102134ae9570eb845dfe8` | `qcslpi8280.mbn` |
 | `qcdx8280.cab` | `d762d48d369e8fb56cf9c2cf37e99d01cb0eef2190eaf355145bc078099a478f` | `qcdxkmsuc8280.mbn`、`qcvss8280.mbn` |
+| `qctreeextoem8280.cab` | `32059eafc32bc1464fd21991e6c113426137416ffdc2778fca6d3a3fe931d1d8` | `fingerpr.mbn` |
+| `gfspi.cab` | `cabdd4f9ee840456358e502c8871f2013cc040040f7ea752a9654f006c1f140d` | `gaokun3-goodix-cfg.bin`（自`gfspi.dll`偏移`0x83e5e`截取224字节） |
 
-4个规范化CAB组成固定输出派生的递归哈希：
+6个规范化CAB组成固定输出派生的递归哈希：
 
 ```text
-sha256-OfX5cYUZg1fGcNPKqmLUJLJxGmi74H8mQJUorBFR72Y=
+sha256-Q+P+iSZkWKfPdbE0MlcKDt/u8v91J8wJ43zVOWdL6xo=
 ```
 
 下载脚本只使用Python标准库，不再携带UUPMediaCreator或.NET运行时。FE3使用微软专用
@@ -40,7 +42,7 @@ SOAP请求结构移植自UUPMediaCreator，其MIT许可文本保存在
 
 ## 安装的文件
 
-普通安装阶段完全离线。它从已锁定CAB中只解出以下9个文件，安装到
+普通安装阶段完全离线。它从已锁定CAB中只解出以下11个文件，安装到
 `$out/lib/firmware/qcom/sc8280xp/HUAWEI/gaokun3/`：
 
 | 文件 | SHA-256 |
@@ -49,11 +51,19 @@ SOAP请求结构移植自UUPMediaCreator，其MIT许可文本保存在
 | `adspua.jsn` | `d65dc1aedce2c1131da8ffaed7dcffc05cc9c58da491e0c39acb2ac5b3f4bc1d` |
 | `battmgr.jsn` | `b8aad1d149128f414eb1fd6fcbb6e0a5b7dabcd2cba001599e1ce9a0e2e291a4` |
 | `cdspr.jsn` | `7e46c515ab1bb012768be6e961eca69b1c8aad9af1cbac886b3b5ae8d4228f64` |
+| `fingerpr.mbn` | `b081543c7b6ae4360969007836747601e8c48ec48a8335a5479e45ec0e34355a` |
+| `gaokun3-goodix-cfg.bin` | `273537378e759cc19b829c6c5a3b5226da603b55f96be6bcdf9a2e66c6c26725` |
 | `qcadsp8280.mbn` | `36cd002e786011bb8b2bc22e7b030bd1af98c1d32f55856aeba70c6ac48714c0` |
 | `qccdsp8280.mbn` | `5934adcf21028401756f373fb2fc4b74bc56973f3f700c8a68952ef95897cac8` |
 | `qcdxkmsuc8280.mbn` | `87ffe7e65f4ebeb39bf8372962cc6283e649cc2fcddc10b962a32c661ed3cff5` |
 | `qcslpi8280.mbn` | `9c1ce6f51fc51b624906966b2ca3865f51b8922df07c22262f831aa923c51cad` |
 | `qcvss8280.mbn` | `77de47f764419559c762763c0c53a772541694c95ef337a6f23e15be94d6c5e2` |
+
+其中`fingerpr.mbn`（TrustZone指纹TA镜像）与`gaokun3-goodix-cfg.bin`（Goodix
+GDIX5125配置模板）供内核`qcom_qseecom_fpcmd`通过`kernel_read_file_from_path()`
+直接读取，须保持未压缩形式；启用`services.fprintd.enable`时，
+`modules/gaokun3.nix`会通过`systemd.tmpfiles.rules`将`/vendor/firmware/`下的
+默认路径链接到本包输出中的这两个文件。
 
 安装检查还会断言音频拓扑和兼容链接不在这个输出中，许可边界不会重新混合。
 
@@ -73,8 +83,8 @@ nix build .#linux-firmware-gaokun3
 
 更新时按以下顺序操作：
 
-1. 确认新版本的设备GUID、UpdateID、修订号和4个目标CAB的摘要映射。
+1. 确认新版本的设备GUID、UpdateID、修订号和6个目标CAB的摘要映射。
 2. 更新`fetch-uup.py`中的身份、版本、目标CAB及固定SHA-256。
-3. 先运行脚本取得新CAB，核对其中9个固件的内容和硬件兼容性。
+3. 先运行脚本取得新CAB，核对其中11个固件（含`gfspi.dll`中224字节Goodix模板偏移与CRC-32）的内容和硬件兼容性。
 4. 计算CAB目录的递归哈希，更新`default.nix`中的`outputHash`。
 5. 同步修改本文的版本、CAB表和文件SHA-256。

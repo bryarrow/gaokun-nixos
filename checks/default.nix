@@ -234,6 +234,7 @@ let
         && !baseConfig.config.systemd.services.gaokun3-load-hci-uart.restartIfChanged
         && baseConfig.config.systemd.services.gaokun3-load-hci-uart.serviceConfig.RemainAfterExit
         && lib.any (lib.hasPrefix "L+ /lib/firmware ") baseConfig.config.systemd.tmpfiles.rules
+        && !(lib.any (lib.hasPrefix "L+ /vendor/firmware/") baseConfig.config.systemd.tmpfiles.rules)
         && !(baseConfig.options.hardware ? gaokun3)
       )
       "基础 profile 的默认配置不符合预期"
@@ -265,12 +266,15 @@ let
           fprintdConfig.config.systemd.services.fprintd.environment.FP_GAOKUN3_FPCMD == "/dev/gaokun3_fpcmd"
         && builtins.elem "/dev/gaokun3_fpcmd rw" fprintdConfig.config.systemd.services.fprintd.serviceConfig.DeviceAllow
         && builtins.elem "/dev/gpiochip4 rw" fprintdConfig.config.systemd.services.fprintd.serviceConfig.DeviceAllow
+        && lib.any (lib.hasPrefix "L+ /vendor/firmware/fingerpr.mbn ") fprintdConfig.config.systemd.tmpfiles.rules
+        && lib.any (lib.hasPrefix "L+ /vendor/firmware/gaokun3-goodix-cfg.bin ") fprintdConfig.config.systemd.tmpfiles.rules
       )
       "启用 fprintd 后的 gaokun3 配置不符合预期"
       ''
         fprintd package: ${fprintdConfig.config.services.fprintd.package.name}
         FP_GAOKUN3_FPCMD: ${fprintdConfig.config.systemd.services.fprintd.environment.FP_GAOKUN3_FPCMD}
         DeviceAllow: /dev/gaokun3_fpcmd rw, /dev/gpiochip4 rw
+        firmware links: /vendor/firmware/fingerpr.mbn, /vendor/firmware/gaokun3-goodix-cfg.bin
       '';
 
   moduleOverrideCheck =
