@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gaokun_touchscreen_tuner::{
-    ApplyError, PARAMETERS, ValidationError, apply_batch, discover_devices_in, parameter_by_name,
-    parse_helper_args, validate_assignments, validate_device_in, validate_value,
+    ApplyError, PARAMETER_GROUPS, PARAMETERS, ValidationError, apply_batch, discover_devices_in,
+    mode_label, parameter_by_name, parameter_group, parse_helper_args, validate_assignments,
+    validate_device_in, validate_value,
 };
 
 static NEXT_TREE: AtomicU64 = AtomicU64::new(0);
@@ -49,8 +50,110 @@ fn parameter_names_are_unique() {
     for parameter in PARAMETERS {
         assert!(names.insert(parameter.name), "重复参数：{}", parameter.name);
         assert!(parameter.min <= parameter.max);
+        assert!(!parameter.title.trim().is_empty(), "缺少中文标题：{}", parameter.name);
+        assert!(
+            !parameter.description.trim().is_empty(),
+            "缺少参数说明：{}",
+            parameter.name
+        );
+        assert!(
+            parameter_group(parameter.group).is_some(),
+            "未登记的分组：{}",
+            parameter.group
+        );
     }
     assert_eq!(PARAMETERS.len(), 61);
+}
+
+#[test]
+fn groups_and_mode_labels_are_complete() {
+    let mut group_names = std::collections::HashSet::new();
+    for group in PARAMETER_GROUPS {
+        assert!(group_names.insert(group.name), "重复分组：{}", group.name);
+        assert!(!group.stage.trim().is_empty());
+        assert!(!group.description.trim().is_empty());
+        assert!(
+            PARAMETERS.iter().any(|parameter| parameter.group == group.name),
+            "空分组：{}",
+            group.name
+        );
+    }
+    assert_eq!(PARAMETER_GROUPS.len(), 12);
+
+    for (name, max) in [
+        ("baseline_mode", 2),
+        ("cmf_mode", 3),
+        ("edge_comp_mode", 1),
+        ("edge_peak_mode", 1),
+    ] {
+        for value in 0..=max {
+            assert!(
+                mode_label(name, value).is_some(),
+                "缺少模式说明：{name}={value}"
+            );
+        }
+        assert!(mode_label(name, max + 1).is_none());
+    }
+
+    let baseline = parameter_by_name("baseline_mode").unwrap();
+    assert!(baseline.matches_query("BASELINE"));
+    assert!(baseline.matches_query("共模"));
+    assert!(!baseline.matches_query("totally_unrelated_xyz"));
+
+    for parameter in PARAMETERS {
+        for scale in [1u8, 10u8] {
+            let value = parameter.driver_default(scale);
+            assert_eq!(
+                validate_value(parameter, &value.to_string()).unwrap(),
+                value,
+                "驱动默认值超出范围：{} (scale={scale})",
+                parameter.name
+            );
+        }
+    }
+
+    assert_eq!(
+        parameter_by_name("track_dist2_max")
+            .unwrap()
+            .driver_default(1),
+        13225
+    );
+    assert_eq!(
+        parameter_by_name("track_dist2_max")
+            .unwrap()
+            .driver_default(10),
+        1_322_500
+    );
+    assert_eq!(
+        parameter_by_name("track_tap_radius")
+            .unwrap()
+            .driver_default(10),
+        200
+    );
+    assert_eq!(
+        parameter_by_name("track_tap_speed")
+            .unwrap()
+            .driver_default(10),
+        150
+    );
+    assert_eq!(
+        parameter_by_name("track_tap_hard")
+            .unwrap()
+            .driver_default(10),
+        220
+    );
+    assert_eq!(
+        parameter_by_name("track_filter_beta")
+            .unwrap()
+            .driver_default(1),
+        30
+    );
+    assert_eq!(
+        parameter_by_name("track_filter_beta")
+            .unwrap()
+            .driver_default(10),
+        3
+    );
 }
 
 #[test]

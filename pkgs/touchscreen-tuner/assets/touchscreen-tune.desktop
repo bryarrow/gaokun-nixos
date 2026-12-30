@@ -2,9 +2,16 @@
 Type=Application
 Version=1.0
 Name=Touchscreen Tune
+Name[zh_CN]=触摸屏调参
+GenericName=Touchscreen Parameter Tuner
+GenericName[zh_CN]=触摸屏参数调节器
 Comment=Adjust Himax HX83121A touch parameters
+Comment[zh_CN]=调节Himax HX83121A触摸屏参数
+Keywords=touchscreen;himax;hx83121a;gaokun3;touch;tuner;
+Keywords[zh_CN]=触摸屏;触控;调参;himax;hx83121a;gaokun3;
 Exec=@out@/bin/touchscreen-tune
 Icon=touchscreen-tune
+StartupWMClass=org.gaokun3.TouchscreenTune
 Terminal=false
 Categories=Settings;HardwareSettings;
 StartupNotify=true

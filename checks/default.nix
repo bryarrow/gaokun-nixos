@@ -452,10 +452,18 @@ let
         test -x ${touchscreenTuner}/bin/touchscreen-tune
         test -x ${touchscreenTuner}/bin/gaokun-touchscreen-helper
         test -f ${touchscreenTuner}/share/icons/hicolor/scalable/apps/touchscreen-tune.svg
+        test -L ${touchscreenTuner}/share/icons/hicolor/scalable/apps/org.gaokun3.TouchscreenTune.svg
+        test -f ${touchscreenTuner}/share/pixmaps/touchscreen-tune.svg
+        for size in 48 64 128 256; do
+          test -s "${touchscreenTuner}/share/icons/hicolor/''${size}x''${size}/apps/touchscreen-tune.png"
+          test -L "${touchscreenTuner}/share/icons/hicolor/''${size}x''${size}/apps/org.gaokun3.TouchscreenTune.png"
+        done
 
         grep -qF -- 'Exec=${touchscreenTuner}/bin/touchscreen-tune' \
           ${touchscreenTuner}/share/applications/touchscreen-tune.desktop
         grep -qF -- 'Icon=touchscreen-tune' \
+          ${touchscreenTuner}/share/applications/touchscreen-tune.desktop
+        grep -qF -- 'StartupWMClass=org.gaokun3.TouchscreenTune' \
           ${touchscreenTuner}/share/applications/touchscreen-tune.desktop
         desktop-file-validate \
           ${touchscreenTuner}/share/applications/touchscreen-tune.desktop

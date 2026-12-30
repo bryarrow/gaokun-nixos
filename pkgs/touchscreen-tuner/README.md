@@ -25,13 +25,28 @@ helper在写入前验证：
 
 ## 界面行为
 
-程序可以自动发现一个或多个设备。每个设备按参数分组显示当前值；布尔项使用开关，
-整数项使用带上下界的数字输入控件。用户可以刷新、放弃草稿或应用修改。未发生修改
-时不会启动提权进程；应用成功后程序重新读取设备状态。
+程序自动发现一个或多个设备，采用左侧分组导航加右侧参数卡片布局：
 
-固定7.4内核提供的`coord_scale`显示在状态区域，`stats`显示在可展开的诊断区域。
-旧版驱动没有这些只读文件时，界面显示“无法读取”并继续加载其他参数。
-`contacts_log`和其他未列入接口规格的sysfs文件不会进入可编辑表单。
+- 左侧提供“全部参数”“已修改”“诊断信息”以及按驱动处理流水线排列的12个参数分组，
+  并支持按英文参数名、中文标题或说明关键词实时搜索；
+- 每项参数展示中文名称、sysfs键名、数据类型、驱动默认值以及功能说明；布尔项使用
+  开关，整数项使用带上下界的数字输入控件，模式枚举项实时显示当前模式含义；
+- 修改后的参数会高亮标出原值并支持单项恢复，工具栏提供“恢复驱动默认值”（按当前
+  `coord_scale`填入驱动默认草稿），分组导航栏和“应用修改”按钮同步显示待提交数量；
+  未发生修改时不启动提权进程；
+- 底部状态栏显示加载、校验、认证与写入反馈；应用修改时在后台等待Polkit认证以保持
+  界面响应，成功后重新读取设备状态，失败或取消认证时保留未成功写入的草稿并显示错误
+  信息；
+- 固定7.4内核提供的只读`coord_scale`显示在顶部状态区域与诊断视图，`stats`和
+  `contacts_log`展示在只读“诊断信息”页面。旧版驱动缺少这些文件时显示“无法读取”
+  并继续加载其他参数。未列入接口规格的sysfs文件不会进入可编辑表单。
+
+## 桌面入口与图标
+
+桌面入口声明`StartupWMClass=org.gaokun3.TouchscreenTune`以匹配GTK4应用的
+Wayland `app_id`，同时提供中英文名称与检索关键词。构建阶段从矢量图标生成多尺寸
+PNG图标并建立`org.gaokun3.TouchscreenTune`图标别名；窗口启动时也会将包内
+`share/icons`加入GTK图标搜索路径。
 
 ## 输出
 
@@ -40,6 +55,10 @@ bin/touchscreen-tune
 bin/gaokun-touchscreen-helper
 share/applications/touchscreen-tune.desktop
 share/icons/hicolor/scalable/apps/touchscreen-tune.svg
+share/icons/hicolor/scalable/apps/org.gaokun3.TouchscreenTune.svg
+share/icons/hicolor/{48x48,64x64,128x128,256x256}/apps/touchscreen-tune.png
+share/icons/hicolor/{48x48,64x64,128x128,256x256}/apps/org.gaokun3.TouchscreenTune.png
+share/pixmaps/touchscreen-tune.svg
 ```
 
 ## 构建与验证
@@ -49,6 +68,5 @@ nix build .#touchscreen-tuner
 nix build .#checks.aarch64-linux.touchscreen-tuner
 ```
 
-自动化测试覆盖设备发现、规范路径校验、参数解析、类型与范围限制、重复参数拒绝，
-以及整批校验失败时不产生任何写入。图形界面、Polkit认证和实际触摸参数调节已在
-华为MateBook E Go 2023设备上实测正常。
+自动化测试覆盖设备发现、规范路径校验、参数解析、类型与范围限制、重复参数拒绝、
+元数据与模式说明完整性，以及整批校验失败时不产生任何写入。

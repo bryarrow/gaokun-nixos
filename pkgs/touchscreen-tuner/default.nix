@@ -2,6 +2,7 @@
   desktop-file-utils,
   gtk4,
   lib,
+  librsvg,
   pkg-config,
   polkit,
   rustPlatform,
@@ -9,7 +10,7 @@
 
 rustPlatform.buildRustPackage {
   pname = "touchscreen-tuner";
-  version = "0.1.0";
+  version = "0.2.0";
 
   src = lib.cleanSource ./.;
 
@@ -17,6 +18,7 @@ rustPlatform.buildRustPackage {
 
   nativeBuildInputs = [
     desktop-file-utils
+    librsvg
     pkg-config
   ];
 
@@ -39,6 +41,19 @@ rustPlatform.buildRustPackage {
       "$out/share/applications/touchscreen-tune.desktop"
     install -Dm0644 assets/touchscreen-tune.svg \
       "$out/share/icons/hicolor/scalable/apps/touchscreen-tune.svg"
+    ln -s touchscreen-tune.svg \
+      "$out/share/icons/hicolor/scalable/apps/org.gaokun3.TouchscreenTune.svg"
+    install -Dm0644 assets/touchscreen-tune.svg \
+      "$out/share/pixmaps/touchscreen-tune.svg"
+
+    for size in 48 64 128 256; do
+      icon_dir="$out/share/icons/hicolor/''${size}x''${size}/apps"
+      install -d "$icon_dir"
+      rsvg-convert -w "$size" -h "$size" assets/touchscreen-tune.svg \
+        -o "$icon_dir/touchscreen-tune.png"
+      ln -s touchscreen-tune.png \
+        "$icon_dir/org.gaokun3.TouchscreenTune.png"
+    done
 
     substituteInPlace "$out/share/applications/touchscreen-tune.desktop" \
       --replace-fail '@out@' "$out"
