@@ -41,11 +41,13 @@
 
 ### 注意事项
 
-- `linux-firmware-gaokun3` 的厂商文件尚未确认再分发许可，因此使用通用 `unfree` 分类，
-  需要在用户侧明确允许：
+- `linux-firmware-gaokun3`的厂商文件与EL2所需的`tcblaunch-gaokun3`（微软签名Secure Launch组件）均不可公开再分发，使用通用`unfree`分类，需要在用户侧明确允许（仅使用基础EL1 profile时无需允许`tcblaunch-gaokun3`）：
 ```nix
 nixpkgs.config.allowUnfreePredicate = pkg:
-  builtins.elem (lib.getName pkg) [ "linux-firmware-gaokun3" ];
+  builtins.elem (lib.getName pkg) [
+    "linux-firmware-gaokun3"
+    "tcblaunch-gaokun3"
+  ];
 ```
 - profile 中可覆盖的设置使用 `lib.mkDefault`。例如需要更换内核时，可设置 `boot.kernelPackages`；需要调整固件时，可设置 `hardware.firmware`。
 - 内核使用本 flake 中固定的 nixpkgs 构建。不要将 `gaokun3` 输入的 nixpkgs 设置为跟随系统 nixpkgs，除非你确实打算重新编译内核；否则会生成不同的 derivation，并无法命中二进制缓存。
@@ -96,9 +98,9 @@ modules = [
 ];
 ```
 
-该 profile 提供独立的 EL2 EFI 应用。EL2 启动不依赖启动器的驱动加载功能，也不依赖 systemd-boot 的 `extraFiles`：启动器只需要启动这个 EFI 应用，应用自己完成 EL2 启动链。
+该 profile 提供独立的 EL2 EFI 应用，并与基础 profile 共用同一个 `linux-gaokun3` 内核。EL2 启动不依赖启动器的驱动加载功能，也不依赖 systemd-boot 的 `extraFiles`：启动器只需要启动这个 EFI 应用，应用自己完成 EL2 设备树确认、DSP 协处理器预加载、Secure Launch 切换与内核启动；使用 GRUB、Limine 等启动器时也可直接链式启动 `config.system.build.gaokun3El2Efi`。
 
-EL2 路径目前仍是实验性功能。详细说明见 [docs/el2_kvm_guide_en.md](docs/el2_kvm_guide_en.md)。
+EL2 路径尚未实测，仍属于实验性功能。详细配置与验证说明见 [docs/el2_kvm_guide_zh.md](docs/el2_kvm_guide_zh.md)（英文版见 [docs/el2_kvm_guide_en.md](docs/el2_kvm_guide_en.md)）。
 
 ## 硬件支持
 
@@ -163,7 +165,8 @@ services.pipewire.enable = true;
 | `wireplumber-gaokun3` | 链接`pipewire-gaokun3`的WirePlumber构建。 |
 | `qebspil` | 从上游源码构建的 UEFI 驱动。 |
 | `slbounce` | 从上游源码构建的 UEFI 应用。 |
-| `gaokun3-el2` | EL2 启动使用的独立 EFI 应用。 |
+| `tcblaunch-gaokun3` | 从 Microsoft Public Symbol Server 拉取的旧版微软签名 `tcblaunch.exe`（`unfree`）。 |
+| `gaokun3-el2` | EL2 启动使用的独立 EFI 应用 stub 及组装工具（`gaokun3-el2-wrap`）。 |
 | `gaokun3` | 默认入口包；`nix build` 不带包名时使用。 |
 | `installer-iso` | 适用于 `aarch64-linux` 的安装镜像。 |
 
@@ -190,7 +193,8 @@ flake 还暴露 `overlays.default`、`nixosModules.gaokun3`、`nixosModules.gaok
 │   ├── wireplumber-gaokun3/    # 链接pipewire-gaokun3的WirePlumber构建
 │   ├── qebspil/                # 从上游源码构建的 UEFI 驱动
 │   ├── slbounce/               # 从上游源码构建的 UEFI 应用
-│   ├── gaokun3-el2/            # EL2 EFI 应用及其构建逻辑
+│   ├── tcblaunch-gaokun3/      # 微软签名旧版 tcblaunch.exe（unfree）
+│   ├── gaokun3-el2/            # EL2 独立 EFI 应用及其构建逻辑
 │   └── gaokun3/                # 默认入口包（stub）
 ├── modules/               # NixOS 模块
 │   ├── gaokun3.nix        # 基础硬件 profile：内核、设备树、命令行、固件、服务
@@ -218,13 +222,14 @@ nix fmt                     # 格式化 Nix 文件
 nix build .#linux-gaokun3
 ```
 
-`nix flake check` 在 `aarch64-linux` 上评估 flake 接口、overlay 和 NixOS profile，并构建项目提供的全部包；在 `x86_64-linux` 上只运行评估检查，不构建 aarch64 产物。当前检查项包括 `eval`、`overlay`、`module-gaokun3`、`module-fprintd`、`module-overrides`、`module-gaokun3-el2`、`module-installer`、`documentation-links` 以及 aarch64 专用的 `initrd-modules`、`installer-wiring`、`libfprint-gaokun3`、`libcamera-gaokun3`、`touchscreen-tuner` 和 `package-builds`。
+`nix flake check` 在 `aarch64-linux` 上评估 flake 接口、overlay 和 NixOS profile，并构建项目提供的全部包；在 `x86_64-linux` 上只运行评估检查与宿主单元测试，不构建 aarch64 产物。当前检查项包括 `eval`、`overlay`、`module-gaokun3`、`module-fprintd`、`module-overrides`、`module-gaokun3-el2`、`module-installer`、`gaokun3-el2-host-tests`、`documentation-links` 以及 aarch64 专用的 `gaokun3-el2`、`initrd-modules`、`installer-wiring`、`libfprint-gaokun3`、`libcamera-gaokun3`、`touchscreen-tuner` 和 `package-builds`。
 
 Linux 内核、设备树和板级配置改动属于 [gaokun3/linux](https://github.com/gaokun3/linux)。Nix 打包、模块行为和发行版集成相关问题在本仓库处理。
 
 ## 文档
 
-- [EL2 说明](docs/el2_kvm_guide_en.md)
+- [EL2 说明（中文）](docs/el2_kvm_guide_zh.md) / [EL2 Guide (English)](docs/el2_kvm_guide_en.md)
+- [EL2 开发者架构说明](docs/dev/el2.md)
 - [gaokun3/linux](https://github.com/gaokun3/linux)
 
 ## 许可证

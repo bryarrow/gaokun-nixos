@@ -15,6 +15,7 @@ let
     "pipewire-gaokun3"
     "qebspil"
     "slbounce"
+    "tcblaunch-gaokun3"
     "touchscreen-tuner"
     "wireplumber-gaokun3"
   ];
@@ -22,25 +23,64 @@ let
   # 所有模块检查都在目标架构上评估；checks.x86_64-linux 只是为
   # 开发机提供同样的评估检查，不构建 aarch64 产物。
   # 这里不自动导入基础 profile，由各个 config 显式选择要验证的入口。
-  nixosFor =
-    modules:
+  nixosForWithUnfree =
+    allowedUnfree: modules:
     nixpkgs.lib.nixosSystem {
       system = "aarch64-linux";
       modules = [
         {
-          nixpkgs.config.allowUnfreePredicate =
-            pkg: builtins.elem (lib.getName pkg) [ "linux-firmware-gaokun3" ];
+          nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) allowedUnfree;
         }
       ]
       ++ modules;
     };
+
+  nixosFor = nixosForWithUnfree [ "linux-firmware-gaokun3" ];
+  nixosForEl2 = nixosForWithUnfree [
+    "linux-firmware-gaokun3"
+    "tcblaunch-gaokun3"
+  ];
 
   baseConfig = nixosFor [ self.nixosModules.gaokun3 ];
   fprintdConfig = nixosFor [
     self.nixosModules.gaokun3
     { services.fprintd.enable = true; }
   ];
-  el2Config = nixosFor [ self.nixosModules.gaokun3-el2 ];
+  el2Config = nixosForEl2 [ self.nixosModules.gaokun3-el2 ];
+  el2BuildConfig = nixosForEl2 [
+    self.nixosModules.gaokun3-el2
+    {
+      fileSystems."/" = {
+        device = "/dev/disk/by-label/nixos";
+        fsType = "ext4";
+      };
+      boot.loader.systemd-boot.enable = true;
+      system.stateVersion = "25.11";
+    }
+  ];
+  el2OverrideConfig = nixosForEl2 [
+    self.nixosModules.gaokun3-el2
+    {
+      hardware.deviceTree.name = "qcom/custom-el2.dtb";
+      boot.kernelPackages = nixpkgs.legacyPackages.aarch64-linux.linuxPackagesFor projectKernel;
+    }
+  ];
+  el2SpecialisationConfig = nixosForEl2 [
+    self.nixosModules.gaokun3
+    {
+      fileSystems."/" = {
+        device = "/dev/disk/by-label/nixos";
+        fsType = "ext4";
+      };
+      boot.loader.systemd-boot.enable = true;
+      services.fprintd.enable = true;
+      system.stateVersion = "25.11";
+      specialisation.el2.configuration = {
+        system.nixos.tags = [ "el2" ];
+        imports = [ self.nixosModules.gaokun3-el2 ];
+      };
+    }
+  ];
   overrideConfig = nixosFor [
     self.nixosModules.gaokun3
     {
@@ -63,6 +103,7 @@ let
     "wireplumber-gaokun3"
     "qebspil"
     "slbounce"
+    "tcblaunch-gaokun3"
     "gaokun3-el2"
     "installer-iso"
     "gaokun3"
@@ -82,11 +123,13 @@ let
     "wireplumber-gaokun3"
     "qebspil"
     "slbounce"
+    "tcblaunch-gaokun3"
     "gaokun3-el2"
   ];
 
   packagesForAarch64 = self.packages.aarch64-linux;
   overlayPkgs = nixpkgs.legacyPackages.aarch64-linux.extend self.overlays.default;
+  doubleOverlayPkgs = overlayPkgs.extend self.overlays.default;
 
   projectKernel = packagesForAarch64.linux-gaokun3;
   touchscreenTuner = packagesForAarch64.touchscreen-tuner;
@@ -169,6 +212,8 @@ let
         && overlayPkgs.wireplumber-gaokun3.drvPath == wireplumberPkg.drvPath
         && overlayPkgs.libcamera.drvPath == nixpkgs.legacyPackages.aarch64-linux.libcamera.drvPath
         && overlayPkgs.pipewire.drvPath == nixpkgs.legacyPackages.aarch64-linux.pipewire.drvPath
+        && doubleOverlayPkgs.libfprint.drvPath == libfprintPkg.drvPath
+        && doubleOverlayPkgs.fprintd.drvPath == overlayPkgs.fprintd.drvPath
       )
       "aarch64-linux overlay 不符合预期"
       ''
@@ -297,13 +342,41 @@ let
     mkCheck "module-gaokun3-el2"
       (
         el2Config.config.hardware.deviceTree.enable
-        && el2Config.config.hardware.deviceTree.name == "qcom/sc8280xp-huawei-gaokun3.dtb"
+        && el2Config.config.hardware.deviceTree.name == "qcom/sc8280xp-huawei-gaokun3-el2.dtb"
         && kernelMatches el2Config
+        &&
+          el2Config.config.boot.kernelPackages.kernel.passthru.unwrappedKernel.drvPath
+          == baseConfig.config.boot.kernelPackages.kernel.drvPath
+        && el2Config.config.system.build ? gaokun3El2Efi
+        &&
+          el2Config.config.boot.loader.systemd-boot.enable
+          == baseConfig.config.boot.loader.systemd-boot.enable
+        && el2Config.config.boot.loader.systemd-boot.extraFiles == { }
+        && el2Config.config.boot.loader.grub.enable == baseConfig.config.boot.loader.grub.enable
+        && el2OverrideConfig.config.hardware.deviceTree.name == "qcom/custom-el2.dtb"
+        &&
+          el2OverrideConfig.config.boot.kernelPackages.kernel.drvPath
+          == baseConfig.config.boot.kernelPackages.kernel.drvPath
+        && el2SpecialisationConfig.config.hardware.deviceTree.name == "qcom/sc8280xp-huawei-gaokun3.dtb"
+        &&
+          el2SpecialisationConfig.config.specialisation.el2.configuration.hardware.deviceTree.name
+          == "qcom/sc8280xp-huawei-gaokun3-el2.dtb"
+        &&
+          el2SpecialisationConfig.config.specialisation.el2.configuration.boot.kernelPackages.kernel.passthru.unwrappedKernel.drvPath
+          == baseConfig.config.boot.kernelPackages.kernel.drvPath
+        &&
+          el2SpecialisationConfig.config.specialisation.el2.configuration.services.fprintd.package.drvPath
+          == overlayPkgs.fprintd.drvPath
+        && builtins.isString (toString el2SpecialisationConfig.config.system.build.toplevel.drvPath)
       )
       "EL2 profile 的默认配置不符合预期"
       ''
-        deviceTree: qcom/sc8280xp-huawei-gaokun3.dtb
+        deviceTree: qcom/sc8280xp-huawei-gaokun3-el2.dtb
         kernel package: ${el2Config.config.boot.kernelPackages.kernel.name}
+        unwrapped kernel: ${projectKernel.name}
+        standalone EFI build output: present
+        boot.loader.* untouched: verified
+        overrides: verified
       '';
 
   moduleInstallerCheck =
@@ -449,6 +522,100 @@ let
         touch "$out"
       '';
 
+  gaokun3El2HostTestsCheck =
+    pkgs.runCommand "gaokun3-el2-host-tests"
+      {
+        nativeBuildInputs = [
+          pkgs.stdenv.cc
+          pkgs.python3
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # 宿主 C 单元测试：校验 PE32+、内存图快照、carveout 保留区和 PE 节区解析。
+        cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined \
+          -I${../pkgs/gaokun3-el2}/src \
+          ${../pkgs/gaokun3-el2}/tests/host_test.c \
+          -o "$TMPDIR/host_test"
+        "$TMPDIR/host_test"
+
+        # 组装工具结构校验单测（离线合成数据）。
+        python3 ${../pkgs/gaokun3-el2}/tests/test_wrap.py
+
+        touch "$out"
+      '';
+
+  gaokun3El2Check =
+    let
+      el2Pkg = packagesForAarch64.gaokun3-el2;
+      tcbPkg = packagesForAarch64.tcblaunch-gaokun3;
+      el2DtbPkg = el2BuildConfig.config.hardware.deviceTree.package;
+      el2KernelPkg = el2BuildConfig.config.boot.kernelPackages.kernel;
+      el2Standalone = el2BuildConfig.config.system.build.gaokun3El2Efi;
+    in
+    pkgs.runCommand "gaokun3-el2-build-check"
+      {
+        nativeBuildInputs = [
+          pkgs.dtc
+          pkgs.python3
+        ];
+      }
+      ''
+        set -euo pipefail
+
+        # 1. 验证纯开源 stub 与组装产物均为合法 ARM64 PE32+ EFI_APPLICATION 且含预期节区。
+        python3 - \
+          ${lib.escapeShellArg "${el2Pkg}/share/gaokun3/gaokun3-el2-stub.efi"} \
+          ${lib.escapeShellArg "${el2KernelPkg}/Image"} \
+          ${lib.escapeShellArg "${el2Standalone}"} \
+          ${lib.escapeShellArg "${tcbPkg}/share/gaokun3/tcblaunch.exe"} <<'PY'
+        import importlib.util
+        import sys
+        from pathlib import Path
+
+        wrap_path = Path("${../pkgs/gaokun3-el2/tools/wrap-el2-efi.py}")
+        spec = importlib.util.spec_from_file_location("wrap_el2_efi", wrap_path)
+        wrap = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wrap)
+
+        stub_p, wrapped_p, standalone_p, tcb_p = map(Path, sys.argv[1:5])
+
+        wrap.check_tcblaunch(tcb_p.read_bytes())
+
+        stub_info = wrap.parse_pe32plus(stub_p.read_bytes())
+        assert stub_info["subsystem"] == 10
+        assert stub_info["reloc_rva"] and stub_info["reloc_size"]
+        stub_secs = {s["name"]: s for s in stub_info["sections"]}
+        assert ".text" in stub_secs and (stub_secs[".text"]["vaddr"] & 0xFFF) == 0
+        assert stub_secs[".text"]["vsize"] >= 0x2000
+
+        wrapped_info = wrap.parse_pe32plus(wrapped_p.read_bytes())
+        assert wrapped_info["subsystem"] == 10
+        assert wrapped_info["reloc_rva"] and wrapped_info["reloc_size"]
+        wrapped_secs = {s["name"] for s in wrapped_info["sections"]}
+        for req in (".linux", ".tcb", ".qadsp", ".qcdsp", ".qslpi"):
+            assert req in wrapped_secs, f"wrapped kernel Image missing {req}"
+
+        standalone_info = wrap.parse_pe32plus(standalone_p.read_bytes())
+        assert standalone_info["subsystem"] == 10
+        assert standalone_info["reloc_rva"] and standalone_info["reloc_size"]
+        standalone_secs = {s["name"] for s in standalone_info["sections"]}
+        for req in (".linux", ".initrd", ".dtb", ".cmdline", ".tcb", ".qadsp", ".qcdsp", ".qslpi"):
+            assert req in standalone_secs, f"standalone EL2 EFI missing {req}"
+        PY
+
+        # 2. 验证 EL2 DTB 存在且同时包含 EL2 修改与 WCN6855 board variant overlay。
+        dtb="${el2DtbPkg}/qcom/sc8280xp-huawei-gaokun3-el2.dtb"
+        test -s "$dtb"
+        dtc -I dtb -O dts -o "$TMPDIR/el2.dts" "$dtb"
+        grep -qF -- 'qcom,broken-reset;' "$TMPDIR/el2.dts"
+        grep -qF -- 'qcom,calibration-variant = "NTM_TW220";' "$TMPDIR/el2.dts"
+        grep -qF -- 'qcom,shm-bridge-vmid' "$TMPDIR/el2.dts"
+
+        touch "$out"
+      '';
+
   documentationLinksCheck =
     pkgs.runCommand "documentation-links-check"
       {
@@ -483,9 +650,11 @@ in
   module-overrides = moduleOverrideCheck;
   module-gaokun3-el2 = moduleEl2Check;
   module-installer = moduleInstallerCheck;
+  gaokun3-el2-host-tests = gaokun3El2HostTestsCheck;
   documentation-links = documentationLinksCheck;
 }
 // lib.optionalAttrs isAarch64 {
+  gaokun3-el2 = gaokun3El2Check;
   initrd-modules = initrdModulesCheck;
   installer-wiring = installerWiringCheck;
   libcamera-gaokun3 = libcameraCheck;

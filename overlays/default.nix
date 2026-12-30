@@ -16,11 +16,17 @@ prev.lib.optionalAttrs (system == "aarch64-linux") {
 
   touchscreen-tuner = self.packages.${system}.touchscreen-tuner;
 
-  libfprint-gaokun3 = prev.callPackage ../pkgs/libfprint-gaokun3 {
-    inherit (prev) libfprint;
-  };
+  libfprint-gaokun3 =
+    if prev ? libfprint-gaokun3 then
+      prev.libfprint-gaokun3
+    else
+      prev.callPackage ../pkgs/libfprint-gaokun3 {
+        inherit (prev) libfprint;
+      };
   # nixpkgs中仅fprintd直接依赖libfprint，覆写后可使标准services.fprintd与GDM
   # 直接使用gaokun3_fpcmd驱动，同时不波及桌面软件包缓存。
+  # 上面的 prev ? libfprint-gaokun3 守卫保证 overlay 重复叠加时仍保持幂等，
+  # 避免 prev.libfprint 指向外层 final.libfprint-gaokun3 引发无限递归。
   libfprint = final.libfprint-gaokun3;
 
   libcamera-gaokun3 = prev.callPackage ../pkgs/libcamera-gaokun3 { };
@@ -33,5 +39,6 @@ prev.lib.optionalAttrs (system == "aarch64-linux") {
 
   qebspil = self.packages.${system}.qebspil;
   slbounce = self.packages.${system}.slbounce;
+  tcblaunch-gaokun3 = self.packages.${system}.tcblaunch-gaokun3;
   gaokun3-el2 = self.packages.${system}.gaokun3-el2;
 }

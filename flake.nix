@@ -19,11 +19,12 @@
       forBuiltSystems = f: lib.genAttrs builtSystems (system: f system);
       forDevSystems = f: lib.genAttrs devSystems (system: f system);
 
-      # UUP中的厂商固件尚未确认公开再分发许可，只允许用户显式启用。
+      # UUP中的厂商固件和微软Symbol Server的tcblaunch.exe均不可公开再分发，只允许用户显式启用。
       allowUnfree =
         pkg:
         builtins.elem (lib.getName pkg) [
           "linux-firmware-gaokun3"
+          "tcblaunch-gaokun3"
         ];
 
       pkgsFor =
@@ -69,6 +70,8 @@
 
           slbounce = pkgs.callPackage ./pkgs/slbounce { };
 
+          tcblaunch-gaokun3 = pkgs.callPackage ./pkgs/tcblaunch-gaokun3 { };
+
           gaokun3-el2 = pkgs.callPackage ./pkgs/gaokun3-el2 { };
 
           installer-iso = pkgs.callPackage ./pkgs/installer-iso {
@@ -86,15 +89,20 @@
       overlays.default = import ./overlays { inherit self; };
 
       nixosModules = {
-        # 这个 wrapper 负责应用 overlay。
+        # 这个 wrapper 负责应用 overlay；显式声明 key 以确保在父配置与
+        # specialisation 中同时导入 gaokun3 和 gaokun3-el2 时自动去重。
         # modules/gaokun3.nix 本身不应用 overlay。
-        gaokun3 = { ... }: {
+        gaokun3 = {
+          _file = ./flake.nix;
+          key = "gaokun3-nixos-module-gaokun3";
           imports = [ ./modules/gaokun3.nix ];
           nixpkgs.overlays = [ self.overlays.default ];
         };
 
         # 已包含基础 profile，用户不需要再导入 gaokun3。
-        gaokun3-el2 = { ... }: {
+        gaokun3-el2 = {
+          _file = ./flake.nix;
+          key = "gaokun3-nixos-module-gaokun3-el2";
           imports = [
             self.nixosModules.gaokun3
             ./modules/gaokun3-el2.nix
