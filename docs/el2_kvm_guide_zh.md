@@ -1,6 +1,6 @@
 # 华为MateBook E Go 2023 EL2 / KVM使用指南
 
-> **状态**：实验性功能——独立的`gaokun3-el2` EFI应用与NixOS硬件profile尚未实测。测试前请务必保留可正常启动的EL1启动项。
+> **状态**：已实测可用——独立的`gaokun3-el2` EFI应用与`nixosModules.gaokun3-el2`在`systemd-boot`（包装`Image`）路径下已在华为MateBook E Go 2023实机验证通过（KVM VHE硬件虚拟化、SMMUv3/v2、ADSP/CDSP/SLPI预加载、物理扬声器与麦克风、GPU/显示、Iris硬编解码、指纹识别、摄像头枚举、WCN6855 Wi-Fi/蓝牙、EC/Type-C/输入与`s2idle`休眠唤醒均正常）。GRUB/Limine使用的单文件`gaokun3El2Efi`链式启动路径尚未单独实测；仍建议通过`specialisation`保留可回退的EL1启动项。
 
 ## 1. 概述
 
@@ -84,12 +84,18 @@ cat /sys/class/remoteproc/remoteproc*/{name,state}
 
 重点确认：
 
-- 内核日志显示以HYP mode / EL2初始化，且`/dev/kvm`存在；
-- `adsp`、`cdsp`（`nsp0`）与`slpi`远程处理器均成功接管并处于`running`状态；
-- 板载音频、WCN6855 Wi-Fi/蓝牙、NVMe、USB-C与显示工作正常。
+- 内核日志显示`CPU: All CPU(s) started at EL2`与`kvm [1]: VHE mode initialized successfully`，且`/dev/kvm`可创建ARM64 VM并执行Guest EL1代码；
+- `adsp`、`cdsp`（`nsp0`）与`slpi`远程处理器均成功接管并处于`attached`状态，FastRPC与GPR服务正常注册；
+- `14f80000.iommu`（SMMUv3）与`15000000.iommu`（SMMUv2）上线，NVMe与WCN6855正确接入IOMMU；
+- 物理扬声器与内置麦克风、GPU与Iris硬编解码、指纹识别、摄像头枚举、WCN6855 Wi-Fi/蓝牙、EC/USB-C及`s2idle`休眠唤醒工作正常。
 
-## 6. 已知限制
+## 6. 已知限制与预期日志
 
-- 在无QHEE的EL2模式下，ADSP/CDSP/SLPI由`ExitBootServices()`前预启动并由Linux以只读方式接管（`qcom,broken-reset`）。如果DSP在运行期发生致命崩溃，无法热重启，必须完整重启设备。
+- 在无QHEE的EL2模式下，ADSP/CDSP/SLPI由`ExitBootServices()`前预启动并由Linux以只读方式接管（`qcom,broken-reset`，状态为`attached`）。如果DSP在运行期发生致命崩溃，无法热重启，必须完整重启设备。
+- EL2模式下`dmesg`中以下日志属于平台/固件特性导致的常规回退或非阻塞提示，不影响对应功能工作：
+  - `arch_timer: [Firmware Bug]: VHE-capable CPU without EL2 virtual timer interrupt`与`psci: [Firmware Bug]: failed to set PC mode: -3`：内核自动回退至`hyp-phys`与OSI模式，KVM VHE不受影响；
+  - `msm`显示`Zap shader not enabled - using SECVID_TRUST_CNTL instead`：EL2设备树关闭`zap-shader`后的正常初始化路径；
+  - `qcom_q6v5_pas ... failed to get shutdown_state: -22`：SLPI/CDSP在attach阶段的常规提示，随后两者正常进入`attached`状态；
+  - 开机阶段偶发单次`qcom-apm gprsvc` opcode超时或运行期偶发`[dpu error]vblank timeout: 400000`，目前未观察到功能阻塞。
 - `tcblaunch-gaokun3`与`linux-firmware-gaokun3`均为专有`unfree`文件，禁止将它们或包含它们的衍生构建结果上传至公开二进制缓存。
 - 英文版指南见：[docs/el2_kvm_guide_en.md](el2_kvm_guide_en.md)。

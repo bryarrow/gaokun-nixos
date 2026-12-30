@@ -159,14 +159,17 @@ nix run nixpkgs#lychee -- --offline --include-fragments --no-progress .
 
 ## 4. Licensing & Binary Sources
 
-- 本仓库的原创代码许可证尚未最终确定；不要默认它是 GPL 或 MIT，也不要擅自改动已有许可证声明。
-- 保留所有第三方文件的版权声明和许可证文本。仓库整体许可证不覆盖固件、原厂二进制或上游工具。
-- 已知的第三方来源包括：
-  - 机型固件：`unfreeRedistributable`，允许再分发但禁止修改；
-  - `qebspil`：GPL-2.0（按上游声明）；
-  - `slbounce`：BSD-3-Clause；
-  - 来自 `whitelewi1-ctrl/matebook-e-go-linux` 的脚本和配置：GPL-2.0；
-  - 触摸屏调参工具的上游仓库未声明许可证，取得授权或改写为自有实现前不要随仓库再分发。
+- 本仓库的原创代码与文档采用 **GNU General Public License v2.0 only（`GPL-2.0-only`）**，全文位于根目录 `LICENSE`；新建自有包时应在 `meta.license` 中声明 `lib.licenses.gpl2Only`，不要擅自改动已有第三方许可证声明。
+- 保留所有第三方文件的版权声明和许可证文本。仓库整体许可证不覆盖固件、原厂二进制或上游工具；完整清单与二进制缓存边界见 `docs/dev/licensing.md`。
+- 已知的第三方与专有来源包括：
+  - `linux-firmware-gaokun3`（Windows Update UUP 来源的机型固件与指纹固件）：`unfree`（不可公开再分发，禁止上传公开二进制缓存；其下载脚本 `fetch-uup.py` 移植自 MIT 许可的 `UUPMediaCreator`，原文保留在 `LICENSE.uup-media-creator`）；
+  - `tcblaunch-gaokun3`（Microsoft Public Symbol Server 拉取的微软签名 `tcblaunch.exe`）：`unfree`（不可公开再分发，禁止上传公开二进制缓存）；
+  - `audioreach-topology-gaokun3`（`linux-firmware` 中的 SC8280XP AudioReach 拓扑）：`BSD-3-Clause`（`LICENCE.linaro`）；
+  - `alsa-ucm-conf-gaokun3`：`BSD-3-Clause`（上游 `alsa-ucm-conf`）与 `GPL-2.0-only`（来自 `whitelewi1-ctrl/matebook-e-go-linux` 的 `sc8280xp.conf`）；
+  - `libfprint-gaokun3`（`gaokun3/libfprint-gaokun`）：`LGPL-2.1-or-later`；
+  - `libcamera-gaokun3`（`gaokun3/libcamera-gaokun`）：`LGPL-2.1-or-later`、`GPL-2.0-or-later` 与 `Apache-2.0`；
+  - `gaokun3-el2`（纯开源 stub 与组装工具）：融合 `BSD-3-Clause`（`TravMurav/slbounce` / `gaokun3/macos`）与 `GPL-2.0-only`（`stephan-gh/qebspil`），有效分发许可为 `GPL-2.0-only`；内嵌 `tcblaunch-gaokun3` 或 DSP 固件后的组装产物受 `unfree` 约束，禁止上传公开二进制缓存；
+  - `touchscreen-tuner` 与 `patch-nvm-bdaddr`：本仓库从零编写的自有实现，`GPL-2.0-only`。
 - 优先从上游源码构建 UEFI 驱动和工具。必须分发预编译二进制时，记录来源、版本、hash、许可证，并确认对应源码的提供方式。
 - 新增二进制 blob 前，必须确认来源和再分发许可，并得到用户明确同意。
 - Nix 包的 `meta.license` 必须与实际许可证一致；无法准确判断时，先补齐来源和许可证信息，不要猜。

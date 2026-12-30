@@ -47,9 +47,10 @@ nix build .#wireplumber-gaokun3
 nix build .#checks.aarch64-linux.libcamera-gaokun3
 ```
 
-构建检查只能验证二进制产物、IPA签名文件、`LIBCAMERA_SYSCONF_DIR`路径以及
+构建检查验证二进制产物、IPA签名文件、`LIBCAMERA_SYSCONF_DIR`路径以及
 PipeWire/WirePlumber动态链接。前后摄像头在`qcom-ife`硬件ISP下的成像、自动曝光、
-白平衡与对焦表现尚未实测，需在设备上通过`cam -l`和PipeWire相机应用实机验证。
+白平衡与PipeWire相机接入已在设备上实测正常；后置摄像头`s5k3l6`当前无法自动对焦
+（行为与上游`gaokun3/libcamera-gaokun`实现一致）。
 
 更新上游提交时，在`default.nix`中同步更新`version`、`rev`和`hash`，核对上游
 meson选项和IPA调参文件清单，并同步更新`checks/default.nix`与本文件。

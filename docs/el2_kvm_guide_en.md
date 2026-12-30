@@ -1,6 +1,6 @@
 # Huawei MateBook E Go 2023 EL2 / KVM Guide
 
-> **Status**: Experimental — the standalone `gaokun3-el2` EFI application and NixOS profile have not yet been verified on physical hardware. Keep a working EL1 boot entry before testing.
+> **Status**: Verified on hardware — the standalone `gaokun3-el2` EFI application and `nixosModules.gaokun3-el2` profile via `systemd-boot` (wrapped `Image` mode) have been verified on a physical Huawei MateBook E Go 2023 (KVM VHE virtualization, SMMUv3/v2, ADSP/CDSP/SLPI preload, physical speakers and built-in mic, GPU/display, Iris hardware video encode/decode, fingerprint reader, camera enumeration, WCN6855 Wi-Fi/Bluetooth, EC/USB-C/input, and `s2idle` suspend/resume all work). The single-file `gaokun3El2Efi` chainload path for GRUB/Limine has not yet been separately verified; keeping a fallback EL1 boot entry via `specialisation` is still recommended.
 
 ## 1. Overview
 
@@ -85,12 +85,18 @@ cat /sys/class/remoteproc/remoteproc*/{name,state}
 
 Confirm that:
 
-- Linux reports initializing in HYP mode / EL2 and `/dev/kvm` is present;
-- `adsp`, `cdsp` (`nsp0`), and `slpi` remoteproc devices attach and report `running`;
-- Onboard audio, WCN6855 Wi-Fi/Bluetooth, NVMe, USB-C, and display work normally.
+- Kernel logs show `CPU: All CPU(s) started at EL2` and `kvm [1]: VHE mode initialized successfully`, and `/dev/kvm` can create an ARM64 VM and execute guest EL1 code;
+- `adsp`, `cdsp` (`nsp0`), and `slpi` remoteproc devices attach and report `attached`, with FastRPC and GPR services registered;
+- `14f80000.iommu` (SMMUv3) and `15000000.iommu` (SMMUv2) are online with NVMe and WCN6855 attached to their IOMMU groups;
+- Physical speakers and built-in microphone, GPU and Iris hardware video encode/decode, fingerprint reader, camera enumeration, WCN6855 Wi-Fi/Bluetooth, EC/USB-C, and `s2idle` suspend/resume work normally.
 
-## 6. Known Platform Limits
+## 6. Known Platform Limits & Expected Log Messages
 
-- In EL2 mode without QHEE, ADSP/CDSP/SLPI are started before `ExitBootServices()` and attached read-only (`qcom,broken-reset`). If a DSP crashes at runtime, it cannot be hot-restarted and requires a full reboot.
+- In EL2 mode without QHEE, ADSP/CDSP/SLPI are started before `ExitBootServices()` and attached read-only (`qcom,broken-reset`, state `attached`). If a DSP crashes at runtime, it cannot be hot-restarted and requires a full reboot.
+- The following `dmesg` messages are expected or non-blocking on EL2 and do not indicate broken functionality:
+  - `arch_timer: [Firmware Bug]: VHE-capable CPU without EL2 virtual timer interrupt` and `psci: [Firmware Bug]: failed to set PC mode: -3`: firmware quirks handled automatically via `hyp-phys` and OSI fallbacks; KVM VHE is unaffected.
+  - `msm` logging `Zap shader not enabled - using SECVID_TRUST_CNTL instead`: expected GPU initialization path with `zap-shader` disabled in the EL2 device tree.
+  - `qcom_q6v5_pas ... failed to get shutdown_state: -22`: routine message during SLPI/CDSP attach right before both transition to `attached`.
+  - Occasional single boot-time `qcom-apm gprsvc` opcode timeout or transient `[dpu error]vblank timeout: 400000` during operation, without observed functional breakage.
 - `tcblaunch-gaokun3` and `linux-firmware-gaokun3` are proprietary (`unfree`) and must not be uploaded to public binary caches.
 - See also the Chinese guide: [docs/el2_kvm_guide_zh.md](el2_kvm_guide_zh.md).

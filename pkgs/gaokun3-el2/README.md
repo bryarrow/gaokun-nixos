@@ -45,4 +45,4 @@
 nix build .#gaokun3-el2
 ```
 
-构建过程会自动运行宿主C单元测试（`tests/host_test.c`）与`wrap-el2-efi.py`结构校验测试。构建通过不代表已在目标硬件上完成冷启动验证，设备上需以实际冷启动日志为准。
+构建过程会自动运行宿主C单元测试（`tests/host_test.c`）与`wrap-el2-efi.py`结构校验测试。`wrapKernel`包装`Image`模式（`systemd-boot`路径）已在华为MateBook E Go 2023设备上完成冷启动与`s2idle`休眠唤醒实测，KVM VHE硬件虚拟化、SMMUv3/v2、ADSP/CDSP/SLPI接管（`attached`）、物理扬声器与麦克风、GPU与Iris硬编解码、指纹识别、摄像头枚举及WCN6855 Wi-Fi/蓝牙均工作正常；`buildStandaloneEfi`在GRUB/Limine等启动器上的链式启动路径尚未单独实测。

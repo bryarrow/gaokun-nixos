@@ -30,4 +30,5 @@ nix flake check --no-build
 nix build .#installer-iso
 ```
 
-构建成功只证明生成过程完成。启动、显示、存储和安装流程仍需在设备上实测。
+构建成功用于确认镜像生成与引导配置完整；安装镜像在华为MateBook E Go 2023设备上的
+引导、显示、存储与安装流程已实测正常。

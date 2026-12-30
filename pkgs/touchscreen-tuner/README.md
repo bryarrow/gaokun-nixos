@@ -5,7 +5,7 @@
 提权helper写入。完整接口和写入约束见[INTERFACE.md](INTERFACE.md)。
 
 本包从零使用Rust和纯GTK4实现，不依赖libadwaita、Python、Qt或其他图形工具包，
-也不从既有触控调参项目获取源码。
+也不从既有触控调参项目获取源码；采用本仓库的`GPL-2.0-only`许可。
 
 ## 权限边界
 
@@ -50,5 +50,5 @@ nix build .#checks.aarch64-linux.touchscreen-tuner
 ```
 
 自动化测试覆盖设备发现、规范路径校验、参数解析、类型与范围限制、重复参数拒绝，
-以及整批校验失败时不产生任何写入。界面、Polkit认证和实际触摸参数效果尚未上机测试，
-需要在对应驱动导出`algo`参数组的设备上验证。
+以及整批校验失败时不产生任何写入。图形界面、Polkit认证和实际触摸参数调节已在
+华为MateBook E Go 2023设备上实测正常。

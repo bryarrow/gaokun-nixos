@@ -2,7 +2,7 @@
 
 `patch-nvm-bdaddr`从一份只读的QCA WCN6855 NVM输入生成设备专属副本。它不修改
 输入文件，也不直接配置内核；何时生成、把文件发布到哪个目录以及何时加载蓝牙驱动由
-NixOS profile负责。
+NixOS profile负责。本工具为本仓库自有实现，采用`GPL-2.0-only`许可。
 
 ## 输入与输出
 

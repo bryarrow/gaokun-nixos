@@ -47,9 +47,9 @@ nix build .#libfprint-gaokun3
 nix build .#checks.aarch64-linux.libfprint-gaokun3
 ```
 
-构建检查只能验证驱动编入、`fprintd`链接与单元测试，指纹录入和验证流程尚未实测，
-需在设备上启用`services.fprintd.enable = true;`后通过`fprintd-enroll`和
-`fprintd-verify`实机确认。
+构建检查验证驱动编入、`fprintd`链接与单元测试。在华为MateBook E Go 2023设备上
+启用`services.fprintd.enable = true;`后，`fprintd-enroll`与`fprintd-verify`
+指纹录入和验证流程已实测正常。
 
 更新上游提交时，在`default.nix`中同步更新`version`、`rev`和`hash`，检查上游
 `meson.build`中驱动名称或依赖是否变化，并同步更新本文件记录。

@@ -1,5 +1,7 @@
 # Awesome Gaokun3
 
+[简体中文](awesome_gaokun3_zh.md) | English
+
 A curated list of Gaokun3-related resources. Make Gaokun3 Great Again!
 
 ## Waydroid

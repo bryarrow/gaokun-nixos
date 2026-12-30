@@ -39,8 +39,8 @@
 
 `modules/gaokun3-el2.nix`在不设置任何`boot.loader.*`的前提下提供两种形态：
 
-1. **包装`Image`模式（默认，自动适配`systemd-boot`等EFI-stub启动器）**：通过`gaokun3-el2.wrapKernel`极薄包装层（不重编内核，透传`modules`/`dtbs`/`dev`/`version`/`modDirVersion`与`override`）仅替换`$out/Image`，并将`hardware.deviceTree.name`设为`qcom/sc8280xp-huawei-gaokun3-el2.dtb`（优先级900，仍可被用户覆盖）。`systemd-boot`无需任何`extraFiles`，原生支持多代回滚、命令行编辑与`specialisation` EL1/EL2共存。
-2. **完整单文件EFI模式（`system.build.gaokun3El2Efi`）**：针对ARM64下`linux`命令不走`BS->StartImage`的启动器（如GRUB、Limine）或UEFI固件直启，提供打包了`.linux`+`.initrd`+`.dtb`+`.cmdline`+`.tcb`+`.q*`的单一EFI应用，启动器只需`chainloader` / `efi_chainload`即可。
+1. **包装`Image`模式（默认，自动适配`systemd-boot`等EFI-stub启动器）**：通过`gaokun3-el2.wrapKernel`极薄包装层（不重编内核，透传`modules`/`dtbs`/`dev`/`version`/`modDirVersion`与`override`）仅替换`$out/Image`，并将`hardware.deviceTree.name`设为`qcom/sc8280xp-huawei-gaokun3-el2.dtb`（优先级900，仍可被用户覆盖）。`systemd-boot`无需任何`extraFiles`，原生支持多代回滚、命令行编辑与`specialisation` EL1/EL2共存。该路径已在实机上验证通过（含KVM VHE、ADSP/CDSP/SLPI `attached`接管、SMMUv3/v2、GPU/Iris、音视频、指纹、Wi-Fi/蓝牙与`s2idle`休眠唤醒）。
+2. **完整单文件EFI模式（`system.build.gaokun3El2Efi`）**：针对ARM64下`linux`命令不走`BS->StartImage`的启动器（如GRUB、Limine）或UEFI固件直启，提供打包了`.linux`+`.initrd`+`.dtb`+`.cmdline`+`.tcb`+`.q*`的单一EFI应用，启动器只需`chainloader` / `efi_chainload`即可（该路径尚未在第三方启动器上单独实测）。
 
 ## 5. 许可证与专有文件边界
 
