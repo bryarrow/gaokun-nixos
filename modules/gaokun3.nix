@@ -69,12 +69,24 @@ let
     text = ''
       set -euo pipefail
 
+      firmware_parameter=/sys/module/firmware_class/parameters/path
+      patched_nvm=${lib.escapeShellArg (firmwareOverride + "/qca/wcnhpnv21g.bin")}
+
       if [[ -e /sys/module/hci_uart ]]; then
+        # 运行中执行nixos-rebuild switch从旧代切入，或手动重新启动本服务时，
+        # 如果已使用修补后的固件路径完成加载，保持现状并返回成功；
+        # 仅当hci_uart在固件路径就绪前已被提前加载时报错。
+        if [[ -r "$firmware_parameter" ]] \
+          && [[ "$(<"$firmware_parameter")" == ${lib.escapeShellArg firmwareOverride} ]] \
+          && [[ -s "$patched_nvm" ]]; then
+          echo "hci_uart is already loaded with the patched Bluetooth NVM; skipping reload"
+          exit 0
+        fi
         echo "hci_uart was loaded before the Bluetooth NVM was ready" >&2
         exit 1
       fi
 
-      if [[ ! -s ${lib.escapeShellArg (firmwareOverride + "/qca/wcnhpnv21g.bin")} ]]; then
+      if [[ ! -s "$patched_nvm" ]]; then
         echo "patched Bluetooth NVM is unavailable" >&2
         exit 1
       fi
@@ -86,7 +98,6 @@ let
         exit 1
       fi
 
-      firmware_parameter=/sys/module/firmware_class/parameters/path
       if [[ ! -w "$firmware_parameter" ]]; then
         echo "firmware_class.path is unavailable" >&2
         exit 1
@@ -232,6 +243,10 @@ in
 
   systemd.services = lib.mkMerge [
     {
+      # QCA蓝牙NVM仅在驱动初始化时生效，switch期间不卸载也不重启已加载的hci_uart。
+      # 两个oneshot服务需要RemainAfterExit保持active，否则switch-to-configuration
+      # 启动multi-user.target时会再次拉起它们；同时关闭restartIfChanged，避免单元
+      # 定义变更时在运行中触发停止和重跑。
       patch-nvm-bdaddr = {
         description = "Prepare the device-specific QCA Bluetooth NVM";
         wantedBy = [ "multi-user.target" ];
@@ -243,8 +258,10 @@ in
           "gaokun3-load-hci-uart.service"
           "bluetooth.service"
         ];
+        restartIfChanged = false;
         serviceConfig = {
           Type = "oneshot";
+          RemainAfterExit = true;
           ExecStart = lib.getExe prepareBluetoothNvm;
         };
       };
@@ -259,8 +276,10 @@ in
           "patch-nvm-bdaddr.service"
         ];
         before = [ "bluetooth.service" ];
+        restartIfChanged = false;
         serviceConfig = {
           Type = "oneshot";
+          RemainAfterExit = true;
           ExecStart = lib.getExe loadBluetoothDriver;
         };
       };

@@ -228,7 +228,11 @@ let
         && baseConfig.config.services.pipewire.package.drvPath == pipewirePkg.drvPath
         && baseConfig.config.services.pipewire.wireplumber.package.drvPath == wireplumberPkg.drvPath
         && baseConfig.config.systemd.services ? patch-nvm-bdaddr
+        && !baseConfig.config.systemd.services.patch-nvm-bdaddr.restartIfChanged
+        && baseConfig.config.systemd.services.patch-nvm-bdaddr.serviceConfig.RemainAfterExit
         && baseConfig.config.systemd.services ? gaokun3-load-hci-uart
+        && !baseConfig.config.systemd.services.gaokun3-load-hci-uart.restartIfChanged
+        && baseConfig.config.systemd.services.gaokun3-load-hci-uart.serviceConfig.RemainAfterExit
         && lib.any (lib.hasPrefix "L+ /lib/firmware ") baseConfig.config.systemd.tmpfiles.rules
         && !(baseConfig.options.hardware ? gaokun3)
       )
