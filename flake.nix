@@ -66,10 +66,6 @@
             inherit (self.packages.${system}) pipewire-gaokun3;
           };
 
-          qebspil = pkgs.callPackage ./pkgs/qebspil { };
-
-          slbounce = pkgs.callPackage ./pkgs/slbounce { };
-
           tcblaunch-gaokun3 = pkgs.callPackage ./pkgs/tcblaunch-gaokun3 { };
 
           gaokun3-el2 = pkgs.callPackage ./pkgs/gaokun3-el2 { };

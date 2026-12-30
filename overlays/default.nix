@@ -37,8 +37,6 @@ prev.lib.optionalAttrs (system == "aarch64-linux") {
     inherit (final) pipewire-gaokun3;
   };
 
-  qebspil = self.packages.${system}.qebspil;
-  slbounce = self.packages.${system}.slbounce;
   tcblaunch-gaokun3 = self.packages.${system}.tcblaunch-gaokun3;
   gaokun3-el2 = self.packages.${system}.gaokun3-el2;
 }
