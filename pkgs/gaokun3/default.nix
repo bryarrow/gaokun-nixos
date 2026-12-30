@@ -31,6 +31,8 @@ stdenvNoCC.mkDerivation {
 
   meta = {
     description = "Documentation stub for the gaokun3 NixOS support";
+    homepage = "https://github.com/gaokun3/gaokun-nixos";
+    license = lib.licenses.gpl2Only;
     platforms = lib.platforms.aarch64;
   };
 }

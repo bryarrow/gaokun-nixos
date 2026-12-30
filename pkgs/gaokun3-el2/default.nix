@@ -339,7 +339,7 @@ let
 
     meta = {
       description = "Standalone ARM64 EFI application for gaokun3 EL2 Secure Launch and DSP preload";
-      homepage = "https://github.com/gaokun3/nixos-gaokun3";
+      homepage = "https://github.com/gaokun3/gaokun-nixos";
       # 融合 BSD-3-Clause (slbounce/gaokun3-macos) 与 GPL-2.0-only (qebspil)，
       # 纯 stub 包不含任何专有固件或 tcblaunch.exe，有效分发许可为 GPL-2.0-only。
       license = lib.licenses.gpl2Only;

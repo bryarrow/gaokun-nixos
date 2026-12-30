@@ -19,6 +19,8 @@ python3Packages.buildPythonApplication {
 
   meta = {
     description = "Generate a device-specific QCA WCN6855 Bluetooth NVM image";
+    homepage = "https://github.com/gaokun3/gaokun-nixos";
+    license = lib.licenses.gpl2Only;
     mainProgram = "patch-nvm-bdaddr";
     platforms = lib.platforms.linux;
   };

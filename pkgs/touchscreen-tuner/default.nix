@@ -47,6 +47,8 @@ rustPlatform.buildRustPackage {
 
   meta = {
     description = "GTK4 parameter tuner for the Himax HX83121A touchscreen driver";
+    homepage = "https://github.com/gaokun3/gaokun-nixos";
+    license = lib.licenses.gpl2Only;
     mainProgram = "touchscreen-tune";
     platforms = lib.platforms.linux;
   };
